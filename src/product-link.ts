@@ -19,6 +19,7 @@ const productHosts: Record<string, string> = {
   'fast.dewu.com': '得物',
   'm.dewu.com': '得物',
   'haohuo.jinritemai.com': '抖音商城',
+  'show.maoyan.com': '猫眼',
 }
 
 export function productLink(value: string) {
@@ -56,6 +57,10 @@ export function productLink(value: string) {
       sku = product.sku
     } else if (platform === '抖音商城') {
       id = douyinLink(u.href)?.id
+    } else if (platform === '猫眼') {
+      const value = u.pathname === '/qqw/detail' ? queryId('id') : null
+      if (!value || !/^[1-9]\d{3,11}$/.test(value)) return null
+      id = value
     } else if (platform === '拼多多') {
       id = u.pathname === '/goods.html' ? queryId('goods_id') : null
     } else if (platform === '华为商城') {

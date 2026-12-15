@@ -12,6 +12,7 @@ import {
 } from './sources.ts'
 import type { Store } from './store.ts'
 import { recheckSuning } from './suning.ts'
+import { recheckMaoyan } from './maoyan.ts'
 
 export function articleUrl(id: string) {
   if (/^g\d{1,26}$/.test(id)) return 'https://guangdiu.com/detail.php?id=' + id.slice(1)
@@ -131,10 +132,12 @@ async function fetchArticle(id: string) {
 }
 export async function readArticle(item: Item) {
   if (item.source === '苏宁易购') return recheckSuning(item)
+  if (item.source === '猫眼') return recheckMaoyan(item)
   return parseArticle(item, await fetchArticle(item.id))
 }
 export async function importArticle(id: string, existing?: Item) {
   if (existing?.source === '苏宁易购') return recheckSuning(existing)
+  if (existing?.source === '猫眼') return recheckMaoyan(existing)
   const official = sources.find(
     (source) => isOfficialStore(source) && sourcePrefixes[source] === id[0] && offerIdPattern.test(id),
   )
@@ -163,12 +166,21 @@ export function reviews(store: Store, read = readArticle) {
     if (prior && Date.now() - prior < minutes * 60000) return Promise.resolve(false)
     const started = Date.now()
     const item = store.get(id)
-    if (isOfficialStore(item.source) && item.source !== '苏宁易购') return Promise.resolve(false)
+    if (isOfficialStore(item.source) && item.source !== '苏宁易购' && item.source !== '猫眼')
+      return Promise.resolve(false)
     const result = read(item)
       .then((updated) => {
         if (stopped || !store.watching(id) || store.get(id).checked > started) return false
         store.record(item.source, [updated], Date.now(), null, undefined, true)
-        store.reviewed(id, Date.now(), item.source === '苏宁易购' ? '已回查上海公开报价' : '已回查原文报价')
+        store.reviewed(
+          id,
+          Date.now(),
+          item.source === '猫眼'
+            ? '已回查演出公开报价'
+            : item.source === '苏宁易购'
+              ? '已回查上海公开报价'
+              : '已回查原文报价',
+        )
         failed.delete(id)
         return true
       })

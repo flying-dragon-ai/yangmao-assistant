@@ -208,4 +208,29 @@ export const acceptance: Partial<Record<Platform, Partial<Record<Step, Evidence>
       'https://www.kuaishou.com/help/feedback/2772?categoryId=hot',
     ),
   },
+  携程: {
+    discovery: evidence(
+      '部分验证',
+      '携程酒店目录',
+      '已验证上海公开酒店目录和原酒店地址，房型报价待核对',
+      'https://hotels.ctrip.com/shanghai2',
+    ),
+    checkout: evidence('待授权', '携程酒店网页', '匿名访问跳转登录，需按日期、房型、人数、取消规则核对总价'),
+  },
+  猫眼: {
+    discovery: evidence(
+      '实测可用',
+      '猫眼演出上海公开目录',
+      '已核对公开报价或起价、演出日期和场馆',
+      'https://show.maoyan.com/qqw/',
+    ),
+    jump: evidence(
+      '实测可用',
+      '猫眼演出详情',
+      'Chrome 已核对同一演出的价格区间、日期和场馆',
+      'https://show.maoyan.com/qqw/detail?id=509495',
+    ),
+    checkout: evidence('部分验证', '猫眼演出详情', '已核对价格区间，场次、票档、费用和应付仍需在购票页确认'),
+    monitoring: evidence('实测可用', '猫眼演出上海公开目录', '支持复查同一演出目录报价并保存历史'),
+  },
 }

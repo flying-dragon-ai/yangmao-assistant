@@ -15,6 +15,8 @@ const link = z
         !u.username &&
         !u.password &&
         (/^imgservice\d*\.suning\.cn$/.test(u.hostname) ||
+          u.hostname === 'show.maoyan.com' ||
+          /^p\d{1,2}\.meituan\.net$/.test(u.hostname) ||
           /(^|\.)(jd\.com|taobao\.com|tmall\.com|smzdm\.com|guangdiu\.com|vip\.com|yangkeduo\.com|pinduoduo\.com|suning\.com|jd\.hk|tb\.cn|alicdn\.com|zdmimg\.com|360buyimg\.com|mi\.com|mi-img\.com|mifile\.cn|vmall\.com|vmallres\.com|dangdang\.com|ddimg\.cn)$/.test(
             u.hostname,
           ))
@@ -62,6 +64,8 @@ const page = z.object({
 })
 export function synchronizer(store: Store, request = fetch) {
   const prefixes = sources.map((source) => sourcePrefixes[source]).join('')
+  const beforeTickets = prefixes.replace(sourcePrefixes.猫眼, '')
+  const beforeSuning = beforeTickets.replace(sourcePrefixes.苏宁易购, '')
   let flight: Promise<{ count: number; gap: boolean }> | undefined
   async function read() {
     let count = 0,
@@ -75,9 +79,9 @@ export function synchronizer(store: Store, request = fetch) {
         redirect: 'error' as const,
       }
       let res = await request('http://127.0.0.1:17392/catalog?' + query, options)
-      if (res.status === 404 && supported === prefixes) {
+      while (res.status === 404 && supported !== beforeSuning) {
         await res.body?.cancel()
-        supported = prefixes.replace(sourcePrefixes.苏宁易购, '')
+        supported = supported === prefixes ? beforeTickets : beforeSuning
         query.set('sources', supported)
         res = await request('http://127.0.0.1:17392/catalog?' + query, options)
       }

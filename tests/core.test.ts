@@ -86,6 +86,21 @@ it('并发刷新只运行一次，来源独立，历史、目标和提醒互相�
       calls++
       if (s === '什么值得买') throw Error('离线')
       if (s === '当当') return extract(s, dang)
+      if (s === '猫眼')
+        return [
+          {
+            source: s,
+            platform: s,
+            id: 'y509495',
+            title: '上海脱口秀',
+            price: 990,
+            offer: '演出公开起价 ￥9.9起',
+            category: '演出娱乐',
+            url: 'https://show.maoyan.com/qqw/detail?id=509495',
+            buy: null,
+            image: null,
+          },
+        ]
       if (s === '苏宁易购')
         return [
           {
@@ -111,7 +126,7 @@ it('并发刷新只运行一次，来源独立，历史、目标和提醒互相�
   })
   try {
     const [r] = await Promise.all([jobs.refresh(), jobs.refresh()])
-    expect(calls).toBe(6)
+    expect(calls).toBe(7)
     expect(r.filter((x) => x.error)).toHaveLength(1)
     const item = store.state().items.find((value) => value.source === '逛丢')!
     store.save(item.id, 900, null)

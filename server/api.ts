@@ -596,6 +596,8 @@ export function createApp(
       .parse(req.body)
     const item = store.get(body.id)
     if (!item) return reply.code(404).send({ error: '未找到此条优惠' })
+    if (item.source === '猫眼' && body.target !== null)
+      return reply.code(400).send({ error: '演出公开票价可关注，目标价需按具体场次与票档确认' })
     const product = body.product
       ? productLink(body.product)
       : isOfficialStore(item.source)

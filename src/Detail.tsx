@@ -65,6 +65,7 @@ export function Detail({
   close: () => void
   update: (op: () => Promise<unknown>, message: string) => Promise<boolean>
 }) {
+  const ticket = item.source === '猫眼'
   const [points, setPoints] = useState<Point[]>([])
   const [target, setTarget] = useState(watch?.target ? yuan(watch.target) : '')
   const [product, setProduct] = useState(watch?.product || '')
@@ -184,7 +185,8 @@ export function Detail({
               </div>
             </div>
             <Dialog.Description className="sub">
-              最近采集于 {stamp(item.checked)} · 个人到手价待核实
+              最近采集于 {stamp(item.checked)} ·{' '}
+              {ticket ? '场次、票档和应付金额以购票页为准' : '个人到手价待核实'}
             </Dialog.Description>
             <div className="terms">
               <b>
@@ -205,7 +207,8 @@ export function Detail({
                 </a>
               )}
               <a href={item.url} target="_blank" rel="noreferrer">
-                {isOfficialStore(item.source) ? '官方商品页' : '查看原文'} <ExternalLink size={14} />
+                {ticket ? '官方演出页' : isOfficialStore(item.source) ? '官方商品页' : '查看原文'}{' '}
+                <ExternalLink size={14} />
               </a>
             </div>
             {item.platform === '唯品会' && watch?.product && vipPromotionEnabled && (
@@ -334,23 +337,27 @@ export function Detail({
                   )}
                 </p>
               )}
-              <label>
-                目标到手价（可选）
-                <input
-                  value={target}
-                  onChange={(e) => setTarget(e.target.value)}
-                  inputMode="decimal"
-                  placeholder="输入金额，单位为元"
-                />
-              </label>
-              <label>
-                绑定原商品链接（可选）
-                <input
-                  value={product}
-                  onChange={(e) => changeProduct(e.target.value)}
-                  placeholder="粘贴同平台的 HTTPS 商品链接"
-                />
-              </label>
+              {!ticket && (
+                <>
+                  <label>
+                    目标到手价（可选）
+                    <input
+                      value={target}
+                      onChange={(e) => setTarget(e.target.value)}
+                      inputMode="decimal"
+                      placeholder="输入金额，单位为元"
+                    />
+                  </label>
+                  <label>
+                    绑定原商品链接（可选）
+                    <input
+                      value={product}
+                      onChange={(e) => changeProduct(e.target.value)}
+                      placeholder="粘贴同平台的 HTTPS 商品链接"
+                    />
+                  </label>
+                </>
+              )}
               {canVerifyProduct(item, product) && (
                 <label className="switchline">
                   已核对这条优惠与链接的商品、店铺、规格和成色一致
@@ -362,12 +369,15 @@ export function Detail({
                 </label>
               )}
               <p className="sub">
-                {item.source === '苏宁易购'
-                  ? '关注后定时复查同一商品和店铺的上海公开报价。'
-                  : '关注后定时复查来源报价。'}
-                绑定原商品后，可用独立账号打开商品并记录结算复核。达标提醒使用同一购买条件下的新复核记录。
+                {ticket
+                  ? '关注后记录同一演出的公开报价变化。场次和票档需在猫眼选择。'
+                  : item.source === '苏宁易购'
+                    ? '关注后定时复查同一商品和店铺的上海公开报价。'
+                    : '关注后定时复查来源报价。'}
+                {!ticket &&
+                  '绑定原商品后，可用独立账号打开商品并记录结算复核。达标提醒使用同一购买条件下的新复核记录。'}
               </p>
-              {watch && (!isOfficialStore(item.source) || item.source === '苏宁易购') && (
+              {watch && (!isOfficialStore(item.source) || item.source === '苏宁易购' || ticket) && (
                 <Button
                   size="small"
                   variant="outline"
@@ -376,12 +386,16 @@ export function Detail({
                     await update(() => api('review/' + item.id, 'POST'), '来源报价已更新')
                   }}
                 >
-                  {item.source === '苏宁易购' ? '回查上海公开报价' : '回查原文报价'}
+                  {ticket
+                    ? '回查演出公开报价'
+                    : item.source === '苏宁易购'
+                      ? '回查上海公开报价'
+                      : '回查原文报价'}
                 </Button>
               )}
               {issue && <p className="error">{issue}</p>}
             </section>
-            <Check item={item} watch={watch} accounts={accounts} update={update} />
+            {!ticket && <Check item={item} watch={watch} accounts={accounts} update={update} />}
             <section>
               <h3>开抢提醒</h3>
               <label>

@@ -39,7 +39,7 @@ import { douyinLink, type DouyinPreview } from './douyin-link'
 import { groupOffers } from './deal-groups'
 import './style.css'
 const importable =
-  /^https:\/\/(?:(?:www\.)?(?:smzdm|guangdiu|mi)\.com|(?:www|item)\.vmall\.com|product\.(?:dangdang|suning)\.com)\//i
+  /^https:\/\/(?:(?:(?:www\.)?(?:smzdm|guangdiu|mi)\.com|(?:www|item)\.vmall\.com|product\.(?:dangdang|suning)\.com)\/|show\.maoyan\.com\/qqw\/detail\?)/i
 
 const nav = [
   ['发现优惠', Compass],
@@ -108,9 +108,15 @@ function Card({
           <div className="meta">
             <span className="sourceMark" data-source={item.source}>
               {
-                { 逛丢: '逛', 什么值得买: '值', 小米商城: '米', 华为商城: '华', 当当: '当', 苏宁易购: '苏' }[
-                  item.source
-                ]
+                {
+                  逛丢: '逛',
+                  什么值得买: '值',
+                  小米商城: '米',
+                  华为商城: '华',
+                  当当: '当',
+                  苏宁易购: '苏',
+                  猫眼: '猫',
+                }[item.source]
               }
             </span>
             {item.source}
