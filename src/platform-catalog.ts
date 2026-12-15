@@ -1,6 +1,6 @@
 export const platformBatches = [
   ['京东', '淘宝', '天猫', '拼多多'],
-  ['唯品会', '苏宁易购', '当当', '小米商城', '华为商城', '得物'],
+  ['唯品会', '苏宁易购', '当当', '小米商城', '华为商城', '得物', '孔夫子旧书网', '新华书店网上商城'],
   ['抖音商城', '快手', '小红书', '微信小店', '闲鱼', '转转'],
   ['美团外卖', '淘宝闪购', '京东外卖', '盒马', '叮咚买菜', '朴朴'],
   ['携程', '飞猪', '去哪儿', '同程旅行', '美团酒店', '猫眼', '淘票票'],
@@ -127,6 +127,24 @@ export const acceptance: Partial<Record<Platform, Partial<Record<Step, Evidence>
       'https://product.dangdang.com/30129856.html',
     ),
     monitoring: evidence('实测可用', '当当图书频道', '图书频道公开报价可保存历史'),
+  },
+  孔夫子旧书网: {
+    discovery: evidence(
+      '部分验证',
+      '图书按 ISBN 比价',
+      '可粘贴公开商品链接并读取 ISBN、标价和卖家标注的成色，目录检索待接入',
+      'https://book.kongfz.com/515017/7196469442/',
+    ),
+    jump: evidence('实测可用', '孔夫子旧书网商品页', 'Chrome 已从比价结果打开《活着》商品页'),
+  },
+  新华书店网上商城: {
+    discovery: evidence(
+      '部分验证',
+      '图书按 ISBN 比价',
+      '可粘贴商城商品链接并读取 ISBN 和销售标价，目录检索待接入',
+      'https://item.xhsd.com/items/1010000103261680',
+    ),
+    jump: evidence('实测可用', '新华书店网上商城商品页', 'Chrome 已从比价结果打开《活着》商品页'),
   },
   苏宁易购: {
     discovery: evidence('实测可用', '苏宁易购首页', '实测读取首页展示的上海报价', 'https://www.suning.com/'),

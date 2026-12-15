@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client'
 import { Accounts } from './Accounts'
 import { Alarms, Offers, Ledger } from './Activities'
 import { Compare } from './Compare'
+import { BookCompare } from './BookCompare'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import {
   LayoutGrid,
@@ -469,6 +470,7 @@ function App() {
                 </Button>
               )}
               {page === 1 && feed && <Compare feed={feed} open={open} />}
+              {page === 1 && <BookCompare />}
               <div className="categories">
                 {['全部', ...categories].map((c, i) => (
                   <button key={c} className={category === c ? 'active' : ''} onClick={() => change(c)}>

@@ -13,6 +13,7 @@
    发现页会把同一京东 SKU、同一华为规格、带相同规格编号的同一淘宝或天猫商品，以及店铺和商品编号都相同的苏宁报价归到一张卡片。展开可查看各条来源报价和原文。推广线索需先在详情中核对商品、店铺、规格和成色。各条关注、提醒、报价历史仍分别记录。
    “含券优惠”还提供美团外卖官方活动、时间、适用范围和 App 内参与路径。活动有效期按北京时间判断，断网时标记并保留最近一次核对的有效活动。餐品、费用和应付以美团 App 为准。 [美团外卖官方活动目录](https://source.meituan.com/food-delivery)
 4. 在系统设置中开启来源降价提醒或关键词订阅。在商品详情中设置开抢时间。消息中心保存站内提醒。关闭网页后本机服务继续工作，停机期间不补执行过期任务。
+   在「我的关注」展开「图书按 ISBN 比价」，粘贴不同平台的两个商品详情链接，查看当当、孔夫子旧书网或新华书店网上商城的公开标价和版本资料。印签、套装和成色差异会单独提示。实际应付金额在各平台结算页核对。
 5. 先在账号管理中登记平台别名，从已绑定链接的关注详情展开“按结算页核算到手价”。用该账号打开商品，在平台查看下单前的结算明细，按整单填写，包邮填 0。已对照明细时勾选确认，可把当前购买条件固定到目标价提醒。首次达标和之后的新低写入消息中心。
    需要留证时，在该账号下展开「账号截图」，选取 PNG、JPEG 或 WebP 图片，预览后保存。浏览器会把截图重新编码成 PNG，截图仅写入本机 `data/screenshots`，保留 7 天。可在该账号下清除，或者从系统设置的「本机留存」清除全部。
 6. 退出时双击同目录 `停止羊毛助手.exe`。升级前停止服务，保留自己的 `data` 目录。不要转发使用过的整个目录。
@@ -48,6 +49,7 @@ pnpm dev
 | `node tests/webhook.mjs` | 构建后使用 Chrome、OpenSSL 和本机回环 HTTPS 接收端，验证关页送达、失败重试及重启续发 |
 | `node tests/smtp.mjs` | 构建后使用 Chrome、OpenSSL 和回环 STARTTLS 接收端，验证登录、临时拒收后的重启续发及关页提醒 |
 | `node tests/deal-groups.mjs` | 构建后用独立测试库验证同商品归并、各来源详情、价格和窄屏筛选 |
+| `node tests/book-compare.mjs` | 构建后用 Chrome 核对真实图书页、版本与成色差异、访问验证及窄屏布局。需要网络 |
 | `node scripts/cloud-build.mjs` 后 `node tests/cloud-catalog.mjs` | 用独立数据库检查新旧客户端的云端目录兼容，不需要连接 ECS |
 | `node scripts/cloud-build.mjs` 后 `node tests/cloud-retention.mjs` | 用隔离数据库验证 30 天清理、全部过期、分页中断续传及缺口提醒去重 |
 | `node scripts/test-clean.mjs` | 在 .local 的新目录中从缓存安装锁定依赖并重新构建 |
@@ -64,7 +66,7 @@ pnpm dev
 - 多多进宝在本机设置 `YANGMAO_PDD_CLIENT_ID`、`YANGMAO_PDD_CLIENT_SECRET` 和 `YANGMAO_PDD_PID` 后，可从已绑定拼多多商品的关注详情输入官方 `goods_sign` 并查公开推广信息。响应中的最低拼团价供参考，应用授权待实测。
 - 唯品会支持从部分逛丢推广入口定位官方原商品，并通过独立账号打开。商品页可能需要登录。配置拥有 `getByGoodsIds` 权限的本机 `YANGMAO_VIP_APP_KEY` 和 `YANGMAO_VIP_APP_SECRET` 后，已绑定商品的关注详情可手动查询联盟参考价。真实应用授权待联调。联盟价独立显示，现有报价历史和个人到手价记录各自保留。 [唯品会联盟](https://union.vip.com/login)
 - 抖音精选联盟查询使用本机 `YANGMAO_DOUYIN_APP_KEY`、`YANGMAO_DOUYIN_APP_SECRET` 和拥有 `buyin.kolProductsDetail` 权限的达人或抖客 `YANGMAO_DOUYIN_ACCESS_TOKEN`。有可用券后价时单独展示。未配置时仍能核对官方链接里的商品编号。真实授权尚待联调。 [抖店开放平台](https://op.jinritemai.com/docs/api-docs/61/2866)
-- 系统设置的“平台覆盖与验收”显示 29 个计划平台。每项已核对的能力可展开查看渠道、日期和证据。得物普通竞价交易的市场差价规则已标注。 [得物用户协议](https://dewu.com/usage)
+- 系统设置的“平台覆盖与验收”显示 31 个计划平台。每项已核对的能力可展开查看渠道、日期和证据。得物普通竞价交易的市场差价规则已标注。 [得物用户协议](https://dewu.com/usage)
 - 通用 Webhook 默认关闭。在本机进程设置 `YANGMAO_WEBHOOK_URL` 为自己的 HTTPS 接收地址后重启，在消息中心展开“Webhook 送达记录”发送测试。支持订阅命中、来源降价、结算复核达标或新低、开抢和优惠券到期。仅发送通用标题、事件类型、时间和消息 ID。关页后本机服务继续发送，失败记录可手动重试。没有浏览器端的凭证输入。
 - 接收端处理 JSON `POST`，可用 `Idempotency-Key` 去重。配置 `YANGMAO_WEBHOOK_SECRET` 时，`X-Yangmao-Signature` 为 `sha256=` 加原始请求体的 HMAC-SHA256 十六进制值。网络失败、HTTP 408、429 和 5xx 按间隔重试，最多尝试四次。接收地址变更后，旧地址的未送达记录留在原接收地址队列。
 - 企业微信、Bark 和 Telegram 可分别启用。在本机启动进程设置对应环境变量后重启，消息中心的每个通道单独测试、查看结果或重试。企业微信使用 `YANGMAO_WECOM_WEBHOOK_URL`，填群机器人的官方地址。Bark 使用 `YANGMAO_BARK_KEY`，自托管时再设 `YANGMAO_BARK_SERVER` 为服务器 HTTPS 基础地址。Telegram 使用 `YANGMAO_TELEGRAM_BOT_TOKEN` 和 `YANGMAO_TELEGRAM_CHAT_ID`，Bot 需要对该会话有发送权限。 [企业微信配置](https://developer.work.weixin.qq.com/document/path/91770) · [Bark](https://bark.day.app/) · [Telegram Bot API](https://core.telegram.org/bots/api#sendmessage)

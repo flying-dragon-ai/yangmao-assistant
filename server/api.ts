@@ -39,6 +39,7 @@ import { screenshotLimit } from '../src/evidence.ts'
 import { meituanCampaigns } from './meituan-campaigns.ts'
 import { cloudWatchSync } from './cloud-watch.ts'
 import { publicWatchIdPattern, publicWatchLimit } from '../src/cloud-watch.ts'
+import { bookListing, readBookQuote } from './book-compare.ts'
 
 export function createApp(
   file: string,
@@ -55,6 +56,7 @@ export function createApp(
     webhookRequest?: typeof fetch
     campaignRequest?: typeof fetch
     cloudWatchRequest?: typeof fetch
+    bookRequest?: typeof fetch
   } = {},
 ) {
   const app = Fastify({ bodyLimit: 16384, logger: false })
@@ -150,6 +152,25 @@ export function createApp(
   })
   app.get('/api/health', async () => ({ ok: true, app: 'yangmao' }))
   app.get('/api/campaigns/meituan', listCampaigns)
+  let comparingBooks = false
+  app.post('/api/compare/books', async (req, reply) => {
+    const [left, right] = z
+      .object({ links: z.tuple([z.string().max(1000), z.string().max(1000)]) })
+      .parse(req.body)
+      .links.map(bookListing)
+    if (!left || !right || left.store === right.store)
+      return reply.code(400).send({ error: '请输入两个不同平台的图书详情链接。' })
+    if (comparingBooks) return reply.code(429).send({ error: '正在读取一组报价，请稍后再试。' })
+    comparingBooks = true
+    try {
+      return await Promise.all([
+        readBookQuote(left, options.bookRequest),
+        readBookQuote(right, options.bookRequest),
+      ])
+    } finally {
+      comparingBooks = false
+    }
+  })
   const taobaoKey = process.env.YANGMAO_TAOBAO_APP_KEY
   const taobaoSecret = process.env.YANGMAO_TAOBAO_APP_SECRET
   const taobaoCredentials = taobaoKey && taobaoSecret ? { key: taobaoKey, secret: taobaoSecret } : null
