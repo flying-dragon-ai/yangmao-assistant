@@ -1,11 +1,14 @@
 import { load } from 'cheerio'
 import { platformName } from '../src/platform-catalog.ts'
 import { cents, sourcePrefixes, type Item, type Source } from '../src/model.ts'
+import { pullVmall } from './vmall.ts'
 
 export const urls: Record<Source, string> = {
   什么值得买: 'https://www.smzdm.com/jingxuan/',
   逛丢: 'https://guangdiu.com/',
   小米商城: 'https://www.mi.com/shop',
+  华为商城: 'https://www.vmall.com/index.html',
+  当当: 'https://book.dangdang.com/',
 }
 export type Offer = Omit<Item, 'firstSeen' | 'checked'>
 const productHosts: Record<string, string> = {
@@ -15,6 +18,9 @@ const productHosts: Record<string, string> = {
   'detail.tmall.com': '天猫',
   'mobile.yangkeduo.com': '拼多多',
   'www.mi.com': '小米商城',
+  'www.vmall.com': '华为商城',
+  'item.vmall.com': '华为商城',
+  'product.dangdang.com': '当当',
 }
 export function productLink(value: string) {
   try {
@@ -28,19 +34,30 @@ export function productLink(value: string) {
     )
       return null
     const host = u.hostname
-    const queryId = (name:string)=>u.searchParams.getAll(name).length===1?u.searchParams.get(name):null
+    const queryId = (name: string) =>
+      u.searchParams.getAll(name).length === 1 ? u.searchParams.get(name) : null
     let id: string | null | undefined
+    let sku: string | null = null
     if (host === 'www.mi.com') {
       id = /^\/shop\/buy(?:\/detail)?$/.test(u.pathname) ? queryId('product_id') : null
     } else if (host.endsWith('.jd.com')) {
       id = u.pathname.match(/^\/(?:product\/)?(\d+)\.html$/)?.[1]
+    } else if (host === 'product.dangdang.com') {
+      id = u.pathname.match(/^\/(\d{4,22})\.html$/)?.[1]
     } else if (host === 'mobile.yangkeduo.com') {
       id = u.pathname === '/goods.html' ? queryId('goods_id') : null
+    } else if (productHosts[host] === '华为商城') {
+      if (u.pathname !== '/product/comdetail/index.html') return null
+      id = queryId('prdId')
+      if (u.searchParams.has('sbomCode')) {
+        sku = queryId('sbomCode')
+        if (!sku || !/^\d{4,22}$/.test(sku)) return null
+      }
     } else if (u.pathname === '/item.htm') {
       id = queryId('id')
     }
     if (!id || !/^\d{4,22}$/.test(id)) return null
-    return { platform: productHosts[host], url: u.href, id }
+    return { platform: productHosts[host], url: u.href, id, sku }
   } catch {
     return null
   }
@@ -58,8 +75,9 @@ function link(value: string | undefined, base: string, hosts: RegExp) {
   }
 }
 const targets =
-  /(^|\.)(jd\.com|taobao\.com|tmall\.com|smzdm\.com|guangdiu\.com|vip\.com|yangkeduo\.com|pinduoduo\.com|suning\.com|jd\.hk|tb\.cn|mi\.com)$/
-const pictures = /(^|\.)(zdmimg\.com|guangdiu\.com|360buyimg\.com|alicdn\.com|mi-img\.com|mifile\.cn)$/
+  /(^|\.)(jd\.com|taobao\.com|tmall\.com|smzdm\.com|guangdiu\.com|vip\.com|yangkeduo\.com|pinduoduo\.com|suning\.com|jd\.hk|tb\.cn|mi\.com|vmall\.com|dangdang\.com)$/
+const pictures =
+  /(^|\.)(zdmimg\.com|guangdiu\.com|360buyimg\.com|alicdn\.com|mi-img\.com|mifile\.cn|ddimg\.cn)$/
 export const purchaseLink = (value: string | undefined, base: string) => link(value, base, targets)
 export const imageLink = (value: string | undefined, base: string) => link(value, base, pictures)
 export function sourcePrice(label: string) {
@@ -125,8 +143,9 @@ function extractMi(html: string): Offer[] {
   })
   return [...found.values()].slice(0, 200)
 }
-export function extract(source: Source, html: string): Offer[] {
+export function extract(source: Exclude<Source, '华为商城'>, html: string): Offer[] {
   if (source === '小米商城') return extractMi(html)
+  if (source === '当当') return extractDangdang(html)
   const $ = load(html),
     base = urls[source]
   const sm = source === '什么值得买'
@@ -184,7 +203,60 @@ export function extract(source: Source, html: string): Offer[] {
   })
   return [...found.values()]
 }
+function extractDangdang(html: string): Offer[] {
+  const $ = load(html)
+  const source = '当当'
+  const offers = new Map<string, Offer>()
+  const conflicting = new Set<string>()
+  $('li').each((_, node) => {
+    const card = $(node)
+    if (/已售罄|已下架/.test(card.children('.price,.status').text())) return
+    const anchor = card.children('.name').find('a[href]').first()
+    const href = purchaseLink(anchor.attr('href'), urls[source])
+    const link = href && productLink(href)
+    if (!link || link.platform !== source) return
+    const current = clean(card.children('.price').find('.rob').first().text())
+    const reference = clean(card.children('.price').find('.price_r').first().text())
+    const price = sourcePrice(current)
+    const title = clean(anchor.text()).slice(0, 160)
+    if (!title || !price) return
+    const id = sourcePrefixes[source] + link.id
+    if (conflicting.has(id)) return
+    const previous = offers.get(id)
+    if (previous) {
+      if (previous.price !== price) {
+        conflicting.add(id)
+        offers.delete(id)
+      }
+      return
+    }
+    const image = card.children('.img').find('img').first()
+    const priceLabel = '图书频道报价 ' + current + (reference ? ' · 同页参考价 ' + reference : '')
+    offers.set(id, {
+      id,
+      source,
+      platform: source,
+      category: '图书',
+      title,
+      price,
+      url: 'https://product.dangdang.com/' + link.id + '.html',
+      buy: null,
+      image: imageLink(image.attr('data-original') ?? image.attr('src'), urls[source]),
+      offer: priceLabel,
+    })
+  })
+  return [...offers.values()].slice(0, 150)
+}
 export async function pull(source: Source) {
+  if (source === '华为商城') {
+    return (await pullVmall()).map((offer) => ({
+      ...offer,
+      source,
+      platform: source,
+      category: category(offer.title),
+      buy: null,
+    }))
+  }
   const response = await fetch(urls[source], {
     signal: AbortSignal.timeout(18000),
     redirect: 'error',

@@ -51,4 +51,14 @@ export const acceptance: Record<
     checkout: '尚未实测',
     monitoring: '商城标价和起价可追踪',
   },
+  华为商城: {
+    jump: '支持带规格编号的商城公开商品链接',
+    checkout: '尚未实测',
+    monitoring: '按商品和规格追踪公开标价',
+  },
+  当当: {
+    jump: '支持图书频道原商品链接',
+    checkout: '尚未实测',
+    monitoring: '图书频道公开报价可追踪',
+  },
 }

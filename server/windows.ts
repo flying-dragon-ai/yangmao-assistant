@@ -9,6 +9,8 @@ const official = {
   天猫: 'https://www.tmall.com/',
   拼多多: 'https://mobile.yangkeduo.com/',
   小米商城: 'https://www.mi.com/shop',
+  华为商城: 'https://www.vmall.com/index.html',
+  当当: 'https://book.dangdang.com/',
 }
 function withoutServiceCredentials() {
   return Object.fromEntries(

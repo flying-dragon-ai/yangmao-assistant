@@ -60,9 +60,7 @@ try {
   assert.match(await page.getByText('查看原文', { exact: true }).getAttribute('href'), /^https:/)
   if (!external) {
     await page.getByPlaceholder('输入金额，单位为元').fill('83.20')
-    await page
-      .getByPlaceholder('粘贴京东、淘宝、天猫、拼多多或小米商城商品链接')
-      .fill('https://item.jd.com/100000123.html')
+    await page.getByPlaceholder('粘贴同平台的 HTTPS 商品链接').fill('https://item.jd.com/100000123.html')
     await byRole('加入我的关注').click()
     await page.getByRole('dialog').waitFor({ state: 'hidden' })
     const old = child
@@ -226,7 +224,10 @@ try {
     await page.locator('nav button').nth(0).click()
     const offers = await fetch(base + '/api/feed').then((r) => r.json())
     const first = offers.items
-      .filter((i) => i.source !== '小米商城' && !offers.tracking.some((t) => t.id === i.id))
+      .filter(
+        (i) =>
+          (i.source === '逛丢' || i.source === '什么值得买') && !offers.tracking.some((t) => t.id === i.id),
+      )
       .sort((a, b) => b.checked - a.checked)[0]
     await page.getByLabel('搜索优惠').fill(first.url)
     await byRole('读取优惠原文').click()

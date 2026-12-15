@@ -411,7 +411,7 @@ export function openStore(path: string) {
     missing: (since: number) =>
       rows<{ id: string }>(
         sql`SELECT t.id FROM tracking t JOIN items i ON i.id=t.id LEFT JOIN reviews r ON t.id=r.id
-          WHERE i.checked<${since} AND i.source<>'小米商城' ORDER BY r.time,t.created LIMIT 6`,
+          WHERE i.checked<${since} AND i.source NOT IN ('小米商城','华为商城','当当') ORDER BY r.time,t.created LIMIT 6`,
       ),
     reviewed: (id: string, time: number, note: string) =>
       tx(() => {

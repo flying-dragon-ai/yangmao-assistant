@@ -11,6 +11,8 @@ const z =
   '<article class="feed-horizontal-deal-card"><h3><a href="/p/7291/">华为 手机</a></h3><div class="feed-deal-price__main">¥<span>123.</span>09</div><a class="feed-horizontal-deal-card__buy" href="javascript:alert(1)"></a></article>'
 const mi =
   '<a href="https://www.mi.com/shop/buy?product_id=12345&utm_campaign=sample"><img data-src="https://cdn.cnbj1.fds.api.mi-img.com/mi-mall/a.png"><div class="title">小米手机</div><p class="price">5499元起 <del>5999元</del></p></a>'
+const dang =
+  '<li><p class="img"><a href="//product.dangdang.com/30129856.html"><img src="//img3m6.ddimg.cn/book.jpg"></a></p><p class="name"><a href="//product.dangdang.com/30129856.html">示例书</a></p><p class="price"><span class="rob">¥<span>46</span>.80</span><span class="price_r">¥56.80</span></p></li>'
 describe('抓取与金额', () => {
   it('按来源计算独立商品标识并过滤不可用跳转', () => {
     const [a] = extract('逛丢', g + g),
@@ -57,6 +59,25 @@ describe('抓取与金额', () => {
     expect(productLink('https://www.mi.com/shop/buy?product_id=12345&product_id=45678')).toBeNull()
     expect(productLink('https://www.mi.com/item.htm?id=12345')).toBeNull()
   })
+  it('当当当前报价与参考价分离，同商品重复冲突或只剩参考价时不入库', () => {
+    const rows = extract('当当', dang + dang)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({
+      id: 'd30129856',
+      title: '示例书',
+      price: 4680,
+      category: '图书',
+      buy: null,
+    })
+    expect(rows[0].offer).toBe('图书频道报价 ¥46.80 · 同页参考价 ¥56.80')
+    expect(
+      extract(
+        '当当',
+        dang + dang.replace('.80</span><span class="price_r">', '</span><span class="price_r">'),
+      ),
+    ).toEqual([])
+    expect(extract('当当', dang.replace('¥<span>46</span>.80', ''))).toEqual([])
+  })
 })
 it('并发刷新只运行一次，来源独立，历史、目标和提醒互相隔离', async () => {
   let calls = 0
@@ -64,12 +85,23 @@ it('并发刷新只运行一次，来源独立，历史、目标和提醒互相�
     fetcher: async (s) => {
       calls++
       if (s === '什么值得买') throw Error('离线')
+      if (s === '当当') return extract(s, dang)
+      if (s === '华为商城')
+        return [
+          {
+            ...extract('小米商城', mi)[0],
+            source: s,
+            platform: s,
+            id: 'h12345-45678',
+            url: 'https://www.vmall.com/product/comdetail/index.html?prdId=12345&sbomCode=45678',
+          },
+        ]
       return extract(s, s === '小米商城' ? mi : g)
     },
   })
   try {
     const [r] = await Promise.all([jobs.refresh(), jobs.refresh()])
-    expect(calls).toBe(3)
+    expect(calls).toBe(5)
     expect(r.filter((x) => x.error)).toHaveLength(1)
     const item = store.state().items.find((value) => value.source === '逛丢')!
     store.save(item.id, 900, null)

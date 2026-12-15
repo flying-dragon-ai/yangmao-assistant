@@ -2,9 +2,16 @@ import Fastify from 'fastify'
 import staticFiles from '@fastify/static'
 import { z } from 'zod'
 import { resolve, dirname } from 'node:path'
-import { categories, entryKinds, offerIdPattern, platforms, type Account } from '../src/model.ts'
+import {
+  categories,
+  entryKinds,
+  isOfficialStore,
+  offerIdPattern,
+  platforms,
+  type Account,
+} from '../src/model.ts'
 import { platformBatches } from '../src/platform-catalog.ts'
-import { audit } from '../src/check.ts'
+import { audit, sameProduct } from '../src/check.ts'
 import { destination, locate } from './resolve.ts'
 import { jdSku, jdUnion } from './jd-union.ts'
 import { pddGoodsSign, pddPromotions } from './pdd-promotions.ts'
@@ -169,7 +176,10 @@ export function createApp(
   app.post('/api/articles/import', async (req, reply) => {
     const { url } = z.object({ url: z.string().trim().max(2048) }).parse(req.body)
     const id = articleId(url)
-    if (!id) return reply.code(400).send({ error: '请填写什么值得买、逛丢或小米商城的 HTTPS 商品链接' })
+    if (!id)
+      return reply
+        .code(400)
+        .send({ error: '请粘贴支持的优惠原文或商城商品链接。华为商城需要包含商品和规格编号。' })
     const started = Date.now()
     const existing = store.get(id)
     if (existing && started - existing.checked < 60000) return { id }
@@ -500,7 +510,7 @@ export function createApp(
     if (!item) return reply.code(404).send({ error: '未找到此条优惠' })
     const product = body.product
       ? productLink(body.product)
-      : item.source === '小米商城'
+      : isOfficialStore(item.source)
         ? productLink(item.url)
         : null
     if (
@@ -509,6 +519,8 @@ export function createApp(
         (platforms.some((platform) => platform === item.platform) && product.platform !== item.platform))
     )
       return reply.code(400).send({ error: '请填写同平台的 HTTPS 商品详情链接' })
+    if (isOfficialStore(item.source) && product && !sameProduct(item.url, product.url))
+      return reply.code(400).send({ error: '请保留这条商城报价对应的商品和规格链接' })
     store.save(body.id, body.target, product?.url || null)
     if (!options.fetcher && !store.reviewTime(body.id)) void jobs.review(body.id)
     return { ok: true }

@@ -1,7 +1,7 @@
 // Standalone public catalogue. No local account, notification or transaction routes.
 import { createServer } from 'node:http'
 import { DatabaseSync } from 'node:sqlite'
-import { sources } from '../src/model.ts'
+import { sources, sourcePrefixes } from '../src/model.ts'
 import { pull } from './sources.ts'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -55,9 +55,17 @@ const server = createServer((req, res) => {
     return
   }
   if (req.method === 'GET' && path === '/catalog') {
-    const after = Number(new URLSearchParams(search).get('after') || 0)
-    if (Number.isSafeInteger(after) && after >= 0) {
-      const rows = db.prepare('select * from events where seq>? order by seq limit 10').all(after)
+    const params = new URLSearchParams(search)
+    const after = Number(params.get('after') || 0)
+    const prefixes = new Set(params.get('sources') ?? 'gz')
+    const available = sources.filter((source) => prefixes.has(sourcePrefixes[source]))
+    if (Number.isSafeInteger(after) && after >= 0 && available.length && available.length === prefixes.size) {
+      const placeholders = available.map(() => '?').join(',')
+      const rows = db
+        .prepare(
+          'select * from events where seq>? and source in (' + placeholders + ') order by seq limit 10',
+        )
+        .all(after, ...available)
       res.end(
         JSON.stringify({
           ...summary(),

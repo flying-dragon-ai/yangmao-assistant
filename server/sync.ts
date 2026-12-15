@@ -1,6 +1,7 @@
 import { z } from 'zod'
-import { sources, categories, sourcePrefixes, offerIdPattern } from '../src/model.ts'
+import { sources, categories, sourcePrefixes, offerIdPattern, isOfficialStore } from '../src/model.ts'
 import type { Store } from './store.ts'
+import { productLink, type Offer } from './sources.ts'
 
 const link = z
   .string()
@@ -13,7 +14,7 @@ const link = z
         !u.port &&
         !u.username &&
         !u.password &&
-        /(^|\.)(jd\.com|taobao\.com|tmall\.com|smzdm\.com|guangdiu\.com|vip\.com|yangkeduo\.com|pinduoduo\.com|suning\.com|jd\.hk|tb\.cn|alicdn\.com|zdmimg\.com|360buyimg\.com|mi\.com|mi-img\.com|mifile\.cn)$/.test(
+        /(^|\.)(jd\.com|taobao\.com|tmall\.com|smzdm\.com|guangdiu\.com|vip\.com|yangkeduo\.com|pinduoduo\.com|suning\.com|jd\.hk|tb\.cn|alicdn\.com|zdmimg\.com|360buyimg\.com|mi\.com|mi-img\.com|mifile\.cn|vmall\.com|vmallres\.com|dangdang\.com|ddimg\.cn)$/.test(
           u.hostname,
         )
       )
@@ -22,6 +23,13 @@ const link = z
     }
   })
 const source = z.enum(sources)
+function hasMatchingProduct(item: Offer) {
+  if (!isOfficialStore(item.source)) return true
+  const product = productLink(item.url)
+  if (!product || product.platform !== item.source || item.platform !== item.source) return false
+  const id = sourcePrefixes[item.source] + product.id + (item.source === '华为商城' ? '-' + product.sku : '')
+  return item.id === id
+}
 const page = z.object({
   first: z.number().int().nullable(),
   last: z.number().int().nullable(),
@@ -51,14 +59,16 @@ const page = z.object({
     )
     .max(10),
 })
-export function synchronizer(store: Store) {
+export function synchronizer(store: Store, request = fetch) {
+  const prefixes = sources.map((source) => sourcePrefixes[source]).join('')
   let flight: Promise<{ count: number; gap: boolean }> | undefined
   async function read() {
     let count = 0,
       gap = false
     for (let pages = 0; pages < 300; pages++) {
       const cursor = store.sync().cursor
-      const res = await fetch('http://127.0.0.1:17392/catalog?after=' + cursor, {
+      const query = new URLSearchParams({ after: String(cursor), sources: prefixes })
+      const res = await request('http://127.0.0.1:17392/catalog?' + query, {
         signal: AbortSignal.timeout(10000),
         redirect: 'error',
       })
@@ -70,7 +80,10 @@ export function synchronizer(store: Store) {
         if (
           batch.seq <= store.sync().cursor ||
           batch.created > Date.now() + 300000 ||
-          batch.items.some((x) => x.source !== batch.source || x.id[0] !== sourcePrefixes[batch.source])
+          batch.items.some(
+            (x) =>
+              x.source !== batch.source || x.id[0] !== sourcePrefixes[batch.source] || !hasMatchingProduct(x),
+          )
         )
           throw Error('拒绝无效采集批次')
         store.record(batch.source, batch.items, batch.created, null, batch.seq)

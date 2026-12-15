@@ -37,11 +37,11 @@ function productIdentity(value: string) {
   try {
     const url = new URL(value)
     return [
-      url.origin,
+      url.hostname === 'item.vmall.com' ? 'https://www.vmall.com' : url.origin,
       url.hostname === 'www.mi.com' && /^\/shop\/buy(?:\/detail)?$/.test(url.pathname)
         ? '/shop/buy'
         : url.pathname,
-      ...['id', 'goods_id', 'skuId', 'product_id'].map((k) => url.searchParams.get(k)),
+      ...['id', 'goods_id', 'skuId', 'product_id', 'prdId', 'sbomCode'].map((k) => url.searchParams.get(k)),
     ].join('|')
   } catch {
     return null
