@@ -3,7 +3,7 @@ import { Check, AlertCircle, Bell, ChevronRight } from 'lucide-react'
 import { api, stamp } from './api'
 import { type Feed, type Config, type Notice } from './model'
 import { Button } from './components/ui/button'
-import { acceptance, platformBatches, platformName } from './platform-catalog'
+import { PlatformCoverage } from './PlatformCoverage'
 export type Update = (op: () => Promise<unknown>, msg: string) => Promise<boolean>
 export function Settings({ feed, update }: { feed: Feed; update: Update }) {
   const [cfg, set] = useState<Config>(feed.config)
@@ -126,54 +126,7 @@ export function Settings({ feed, update }: { feed: Feed; update: Update }) {
           </div>
         ))}
       </section>
-      <section className="panel md:col-span-2">
-        <details>
-          <summary className="cursor-pointer font-semibold">平台覆盖与验收 · 29 个计划平台</summary>
-          <p>优惠数取自当前本机目录。领券、价保和下单显示平台自动化验收结果。</p>
-          {platformBatches.map((batch, index) => (
-            <details key={batch[0]} open={index === 0 ? true : undefined} className="mb-4">
-              <summary className="cursor-pointer font-medium">
-                第 {index + 1} 批 · {batch.length} 个平台
-              </summary>
-              <div className="mt-2 overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr>
-                      {['平台', '发现', '原商品', '到手价', '监控', '领券', '价保', '下单'].map((h) => (
-                        <th key={h} scope="col" className="p-2 whitespace-nowrap">
-                          {h}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {batch.map((platform) => {
-                      const count = feed.items.filter(
-                        (item) => platformName(item.platform) === platform,
-                      ).length
-                      const row = acceptance[platform]
-                      return (
-                        <tr key={platform} className="border-t border-stone-200">
-                          <th scope="row" className="p-2 whitespace-nowrap">
-                            {platform}
-                          </th>
-                          <td className="p-2">{count ? count + ' 条公开线索' : '当前未收录'}</td>
-                          <td className="p-2">{row?.jump ?? '尚未实测'}</td>
-                          <td className="p-2">{row?.checkout ?? '尚未实测'}</td>
-                          <td className="p-2">{row?.monitoring ?? '尚未实测'}</td>
-                          <td className="p-2">尚未实测</td>
-                          <td className="p-2">尚未实测</td>
-                          <td className="p-2">尚未实测</td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </details>
-          ))}
-        </details>
-      </section>
+      <PlatformCoverage items={feed.items} />
     </div>
   )
 }

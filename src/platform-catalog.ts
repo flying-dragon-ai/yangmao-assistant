@@ -18,57 +18,165 @@ export function platformName(raw: string) {
   return labels.find((name) => value.includes(name)) ?? aliases[value] ?? (value.slice(0, 20) || '其他')
 }
 
-export const acceptance: Record<
-  string,
-  {
-    jump: string
-    checkout: string
-    monitoring: string
-  }
-> = {
+export const acceptanceSteps = [
+  ['discovery', '发现'],
+  ['jump', '原商品'],
+  ['checkout', '到手价'],
+  ['monitoring', '监控'],
+  ['coupon', '领券'],
+  ['protection', '价保'],
+  ['order', '下单'],
+] as const
+type Platform = (typeof platformBatches)[number][number]
+type Step = (typeof acceptanceSteps)[number][0]
+export type Evidence = {
+  state: '实测可用' | '部分验证' | '待授权' | '不适用'
+  channel: string
+  detail: string
+  checked: string
+  url?: string
+}
+const evidence = (state: Evidence['state'], channel: string, detail: string, url?: string): Evidence => ({
+  state,
+  channel,
+  detail,
+  url,
+  checked: '2026-12-15',
+})
+export const acceptance: Partial<Record<Platform, Partial<Record<Step, Evidence>>>> = {
   京东: {
-    jump: '已定位 SKU，商品页访问受限',
-    checkout: '复核流程已测试，待真实结算',
-    monitoring: '来源报价可追踪',
+    discovery: evidence(
+      '实测可用',
+      '逛丢',
+      '已从真实优惠原文读取券后报价',
+      'https://guangdiu.com/detail.php?id=31126531',
+    ),
+    jump: evidence('部分验证', '京东网页', '已定位 SKU，商品页访问受限'),
+    checkout: evidence('部分验证', '本机结算复核', '复核流程已测试，待真实结算'),
+    monitoring: evidence('部分验证', '优惠原文与本机提醒', '来源报价可追踪，个人到手价提醒待真实结算验证'),
+    coupon: evidence(
+      '待授权',
+      '京东券包网页',
+      '已定位官方登录入口，自动领券待授权',
+      'https://quan.jd.com/user_quan.action',
+    ),
+    protection: evidence(
+      '部分验证',
+      '京东价保与本机台账',
+      '已验证申请记录和部分到账，平台申请待授权',
+      'https://help.jd.com/user/issue/291-4537.html',
+    ),
+    order: evidence('部分验证', '本机确认与京东网页', '已验证逐笔确认和打开原商品，平台建单待授权'),
   },
   淘宝: {
-    jump: '可绑定商品链接，待实测',
-    checkout: '尚未实测',
-    monitoring: '来源报价可追踪',
+    jump: evidence('部分验证', '淘宝网页', '可绑定商品链接，最终页面待实测'),
+    monitoring: evidence('部分验证', '优惠原文', '支持来源报价历史，淘宝个人结算待测'),
+    coupon: evidence('待授权', '淘宝开放平台', '身份复核已通过测试响应，真实授权和领券待测'),
+    order: evidence(
+      '待授权',
+      '淘宝开放平台',
+      '已定位授权创单接口，平台建单待授权',
+      'https://developer.alibaba.com/docs/api.htm?apiId=33546',
+    ),
   },
   天猫: {
-    jump: '中转未得到商品编号',
-    checkout: '尚未实测',
-    monitoring: '来源报价可追踪',
+    jump: evidence('部分验证', '推广中转', '中转未得到商品编号，开放平台转链待授权'),
+    monitoring: evidence('部分验证', '优惠原文', '支持来源报价历史，天猫个人结算待测'),
+    coupon: evidence('待授权', '淘宝开放平台', '天猫需单独验证账号、优惠资格和券处理结果'),
   },
   拼多多: {
-    jump: '已得到候选地址，商品内容待核对',
-    checkout: '尚未实测',
-    monitoring: '来源报价可追踪',
+    jump: evidence('部分验证', '推广中转', '已得到候选地址，商品内容待核对'),
+    monitoring: evidence('部分验证', '优惠原文与多多进宝', '支持来源报价历史，多多进宝查询待授权'),
   },
   小米商城: {
-    jump: '支持商城公开商品链接',
-    checkout: '尚未实测',
-    monitoring: '商城标价和起价可追踪',
+    discovery: evidence('实测可用', '小米商城公开目录', '实测读取公开标价和起价', 'https://www.mi.com/shop'),
+    jump: evidence(
+      '实测可用',
+      '小米商城网页',
+      'Chrome 已打开并核对商品编号',
+      'https://www.mi.com/shop/buy/detail?product_id=25971',
+    ),
+    monitoring: evidence('实测可用', '小米商城公开目录', '商城标价和起价可保存历史'),
   },
   华为商城: {
-    jump: '支持带规格编号的商城公开商品链接',
-    checkout: '尚未实测',
-    monitoring: '按商品和规格追踪公开标价',
+    discovery: evidence(
+      '实测可用',
+      '华为商城公开目录',
+      '实测读取商品规格与商城报价',
+      'https://www.vmall.com/index.html',
+    ),
+    jump: evidence(
+      '实测可用',
+      '华为商城网页',
+      'Chrome 已核对移动电源商品和规格编号',
+      'https://www.vmall.com/product/comdetail/index.html?prdId=10086876262582&sbomCode=3102010033901',
+    ),
+    monitoring: evidence('实测可用', '华为商城公开目录', '按商品和规格保存公开报价历史'),
   },
   当当: {
-    jump: '支持图书频道原商品链接',
-    checkout: '尚未实测',
-    monitoring: '图书频道公开报价可追踪',
+    discovery: evidence('实测可用', '当当图书频道', '实测读取频道报价', 'https://book.dangdang.com/'),
+    jump: evidence(
+      '实测可用',
+      '当当商品网页',
+      'Chrome 已打开并核对书名和商品编号',
+      'https://product.dangdang.com/30129856.html',
+    ),
+    monitoring: evidence('实测可用', '当当图书频道', '图书频道公开报价可保存历史'),
   },
   苏宁易购: {
-    jump: '官网商品入口可能要求登录',
-    checkout: '尚未实测',
-    monitoring: '按商品和店铺追踪上海公开报价',
+    discovery: evidence('实测可用', '苏宁易购首页', '实测读取首页展示的上海报价', 'https://www.suning.com/'),
+    jump: evidence(
+      '部分验证',
+      '苏宁易购网页',
+      '官网商品入口已定位，实际跳到登录页',
+      'https://product.suning.com/0000000000/12415673222.html',
+    ),
+    monitoring: evidence('实测可用', '苏宁上海公开报价', '已按店铺与商品单独复查金额'),
   },
   唯品会: {
-    jump: '可解析部分推广链接，商品页可能要求登录',
-    checkout: '尚未实测',
-    monitoring: '来源报价可追踪，联盟查询等待应用授权',
+    discovery: evidence(
+      '实测可用',
+      '逛丢',
+      '已从真实优惠原文读取来源价',
+      'https://guangdiu.com/detail.php?id=31128950',
+    ),
+    jump: evidence(
+      '部分验证',
+      '唯品会网页',
+      '按推广信息定位原商品，实测跳到官方登录页',
+      'https://detail.vip.com/detail-1713323238-6921754165172908166.html',
+    ),
+    monitoring: evidence(
+      '部分验证',
+      '优惠原文与唯品会联盟',
+      '来源报价可追踪，联盟查询等待应用授权',
+      'https://union.vip.com/login',
+    ),
+  },
+  得物: {
+    discovery: evidence(
+      '部分验证',
+      '得物公开分享页',
+      '实测读取商品、货号和发售价，未获取当前尺码价',
+      'https://fast.dewu.com/page/productDetail?spuId=33425209',
+    ),
+    jump: evidence(
+      '部分验证',
+      '得物分享短链',
+      '短链解析到商品与分享规格，Chrome 商品入口返回官网首页',
+      'https://dw4.co/t/A/HmkJzPmhZ',
+    ),
+    checkout: evidence(
+      '部分验证',
+      '得物 App',
+      '官方说明要求核对尺码、费用和应付金额，真实结算待查',
+      'https://dewu.com/faq.html',
+    ),
+    protection: evidence(
+      '不适用',
+      '得物普通竞价交易',
+      '已支付订单的市场降价退差不适用',
+      'https://dewu.com/usage',
+    ),
   },
 }

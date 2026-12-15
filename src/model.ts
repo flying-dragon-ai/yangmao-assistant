@@ -76,6 +76,7 @@ export const platforms = [
   '当当',
   '苏宁易购',
   '唯品会',
+  '得物',
 ] as const
 export type Account = {
   id: string

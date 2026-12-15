@@ -17,6 +17,7 @@ import { jdSku, jdUnion } from './jd-union.ts'
 import { pddGoodsSign, pddPromotions } from './pdd-promotions.ts'
 import { vipUnion } from './vip-union.ts'
 import { vipIds } from '../src/vip-link.ts'
+import { inspectDewu } from './dewu.ts'
 import { articleId, importArticle } from './article.ts'
 import { taobaoIdentity, taobaoLocator, taobaoSessions } from './taobao-open.ts'
 import { purchases } from './purchase.ts'
@@ -38,6 +39,7 @@ export function createApp(
     purchaseClock?: () => number
     taobaoRequest?: typeof fetch
     vipRequest?: typeof fetch
+    dewuRequest?: typeof fetch
   } = {},
 ) {
   const app = Fastify({ bodyLimit: 16384, logger: false })
@@ -222,6 +224,24 @@ export function createApp(
   })
   const recent = new Map<string, number>()
   let locating = false
+  let dewuBusy = false
+  let nextDewu = 0
+  app.post('/api/dewu/preview', async (req, reply) => {
+    const { url } = z.object({ url: z.string().trim().max(4096) }).parse(req.body)
+    if (dewuBusy || Date.now() < nextDewu) return reply.code(429).send({ error: '刚发起过读取，请稍后再试' })
+    dewuBusy = true
+    nextDewu = Date.now() + 2000
+    try {
+      return await inspectDewu(url, options.dewuRequest)
+    } catch (e) {
+      const message = (e as Error).message
+      return reply
+        .code(422)
+        .send({ error: /^(得物|请粘贴|分享链接)/.test(message) ? message : '得物页面暂时无法读取' })
+    } finally {
+      dewuBusy = false
+    }
+  })
   app.post('/api/locate/:id', async (req, reply) => {
     const id = z.object({ id: z.string().regex(offerIdPattern) }).parse(req.params).id
     const item = store.get(id)

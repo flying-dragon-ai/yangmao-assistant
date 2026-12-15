@@ -1,4 +1,5 @@
 import { vipIds } from './vip-link.ts'
+import { dewuProduct, dewuUrl } from './dewu-link.ts'
 
 export type Breakdown = {
   quantity: number
@@ -38,6 +39,8 @@ export function audit(input: Breakdown) {
 function productIdentity(value: string) {
   try {
     const url = new URL(value)
+    const dewu = dewuProduct(url)
+    if (dewu) return dewuUrl(dewu)
     const vip = vipIds(url)
     if (vip) return 'https://detail.vip.com/detail-' + vip.brand + '-' + vip.goods + '.html'
     return [

@@ -4,6 +4,7 @@ import { cents, sourcePrefixes, type Item, type Source } from '../src/model.ts'
 import { pullVmall } from './vmall.ts'
 import { pullSuning, suningHome, suningId, suningProduct } from './suning.ts'
 import { vipIds } from '../src/vip-link.ts'
+import { dewuProduct } from '../src/dewu-link.ts'
 
 export const urls: Record<Source, string> = {
   什么值得买: 'https://www.smzdm.com/jingxuan/',
@@ -27,6 +28,8 @@ const productHosts: Record<string, string> = {
   'product.suning.com': '苏宁易购',
   'detail.vip.com': '唯品会',
   'm.vip.com': '唯品会',
+  'fast.dewu.com': '得物',
+  'm.dewu.com': '得物',
 }
 export function productLink(value: string) {
   try {
@@ -61,6 +64,11 @@ export function productLink(value: string) {
       if (!product) return null
       id = product.goods
       vendor = product.brand
+    } else if (productHosts[host] === '得物') {
+      const product = dewuProduct(u)
+      if (!product) return null
+      id = product.id
+      sku = product.sku
     } else if (host === 'mobile.yangkeduo.com') {
       id = u.pathname === '/goods.html' ? queryId('goods_id') : null
     } else if (productHosts[host] === '华为商城') {

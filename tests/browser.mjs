@@ -171,7 +171,16 @@ try {
     await byRole('关闭').click()
     await nav(7)
     await page.getByText('平台覆盖与验收 · 29 个计划平台').click()
-    await page.getByRole('cell', { name: '已定位 SKU，商品页访问受限' }).waitFor()
+    const jd = page.getByRole('row', { name: /^京东 / })
+    await jd.getByText('已定位 SKU，商品页访问受限', { exact: true }).click()
+    await jd.getByText('京东网页 · 2026-12-15', { exact: true }).waitFor()
+    await page.getByText('第 2 批 · 6 个平台', { exact: true }).click()
+    const dewu = page.getByRole('row', { name: /^得物 / })
+    await dewu.getByText('不适用', { exact: true }).click()
+    assert.equal(
+      await dewu.getByRole('link', { name: '查看依据' }).getAttribute('href'),
+      'https://dewu.com/usage',
+    )
     await page.getByLabel('关键词订阅').fill('牛奶，茶叶')
     await byRole('保存设置').click()
     await page.getByText('设置已更新').waitFor()
