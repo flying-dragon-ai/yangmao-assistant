@@ -1,7 +1,7 @@
 import { pull } from './sources.ts'
 import { reviews } from './article.ts'
 import { notifyWindows } from './windows.ts'
-import { sources, type Run } from '../src/model.ts'
+import { catalogSources, type Run } from '../src/model.ts'
 import type { Store } from './store.ts'
 
 export function scheduler(store: Store, fetcher = pull, sync?: () => Promise<unknown>) {
@@ -23,14 +23,14 @@ export function scheduler(store: Store, fetcher = pull, sync?: () => Promise<unk
   }
   async function collect() {
     const before = store.state().notices[0]?.id ?? 0
-    const settled = await Promise.allSettled(sources.map((s) => fetcher(s)))
+    const settled = await Promise.allSettled(catalogSources.map((s) => fetcher(s)))
     const time = Date.now()
     const runs = settled.map((result, i) => {
       if (result.status === 'fulfilled' && result.value.length)
-        return store.record(sources[i], result.value, time)
+        return store.record(catalogSources[i], result.value, time)
       const error =
         result.status === 'rejected' ? String(result.reason.message || '网络错误') : '未发现有效商品'
-      return store.record(sources[i], [], time, error.slice(0, 120))
+      return store.record(catalogSources[i], [], time, error.slice(0, 120))
     })
     if (runs.some((r) => r.error)) {
       const failed = runs

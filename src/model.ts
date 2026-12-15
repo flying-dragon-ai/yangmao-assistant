@@ -1,6 +1,6 @@
 import type { CheckoutCondition } from './check'
 
-export const sources = [
+export const catalogSources = [
   '什么值得买',
   '逛丢',
   '小米商城',
@@ -10,6 +10,8 @@ export const sources = [
   '猫眼',
   '大麦',
 ] as const
+export const sources = [...catalogSources, '小红书'] as const
+export type CatalogSource = (typeof catalogSources)[number]
 export type Source = (typeof sources)[number]
 export const sourcePrefixes: Record<Source, string> = {
   什么值得买: 'z',
@@ -20,9 +22,10 @@ export const sourcePrefixes: Record<Source, string> = {
   苏宁易购: 's',
   猫眼: 'y',
   大麦: 'a',
+  小红书: 'r',
 }
 export const offerIdPattern =
-  /^(?:[gzmd]\d{1,26}|h\d{4,22}-\d{4,22}|s\d{10}-[1-9]\d{3,17}|y[1-9]\d{3,11}|a[1-9]\d{3,14})$/
+  /^(?:[gzmd]\d{1,26}|h\d{4,22}-\d{4,22}|s\d{10}-[1-9]\d{3,17}|y[1-9]\d{3,11}|a[1-9]\d{3,14}|r[0-9a-f]{24})$/
 export function isOfficialStore(source: Source) {
   return source !== '什么值得买' && source !== '逛丢'
 }
@@ -105,6 +108,7 @@ export const platforms = [
   '唯品会',
   '得物',
   '抖音商城',
+  '小红书',
 ] as const
 export type Account = {
   id: string

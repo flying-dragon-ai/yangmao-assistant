@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { sources, categories, sourcePrefixes, offerIdPattern, isOfficialStore } from '../src/model.ts'
+import { catalogSources, categories, sourcePrefixes, offerIdPattern, isOfficialStore } from '../src/model.ts'
 import type { Store } from './store.ts'
 import { officialOfferId, productLink, type Offer } from './sources.ts'
 
@@ -26,7 +26,7 @@ const link = z
       return false
     }
   })
-const source = z.enum(sources)
+const source = z.enum(catalogSources)
 function hasMatchingProduct(item: Offer) {
   if (!isOfficialStore(item.source)) return true
   const product = productLink(item.url)
@@ -64,7 +64,7 @@ const page = z.object({
     .max(30),
 })
 export function synchronizer(store: Store, request = fetch) {
-  const prefixes = sources.map((source) => sourcePrefixes[source]).join('')
+  const prefixes = catalogSources.map((source) => sourcePrefixes[source]).join('')
   const beforeDamai = prefixes.replace(sourcePrefixes.大麦, '')
   const beforeTickets = beforeDamai.replace(sourcePrefixes.猫眼, '')
   const beforeSuning = beforeTickets.replace(sourcePrefixes.苏宁易购, '')

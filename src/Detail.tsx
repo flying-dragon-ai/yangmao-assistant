@@ -69,7 +69,7 @@ export function Detail({
   update: (op: () => Promise<unknown>, message: string) => Promise<boolean>
 }) {
   const ticket = isTicketSource(item.source)
-  const vmall = item.source === '华为商城'
+  const sameSkuQuote = item.source === '华为商城' || item.source === '小红书'
   const [points, setPoints] = useState<Point[]>([])
   const [target, setTarget] = useState(watch?.target ? yuan(watch.target) : '')
   const [product, setProduct] = useState(watch?.product || '')
@@ -379,30 +379,31 @@ export function Detail({
                   ? '关注后记录同一演出的公开报价变化。场次和票档需在官方演出页选择。'
                   : item.source === '苏宁易购'
                     ? '关注后定时复查同一商品和店铺的上海公开报价。'
-                    : vmall
+                    : sameSkuQuote
                       ? '同规格商城标价可从详情页回查。'
                       : '关注后定时复查来源报价。'}
                 {!ticket &&
                   '绑定原商品后，可用独立账号打开商品并记录结算复核。达标提醒使用同一购买条件下的新复核记录。'}
               </p>
-              {watch && (!isOfficialStore(item.source) || item.source === '苏宁易购' || ticket || vmall) && (
-                <Button
-                  size="small"
-                  variant="outline"
-                  onClick={async () => {
-                    setIssue('')
-                    await update(() => api('review/' + item.id, 'POST'), '来源报价已更新')
-                  }}
-                >
-                  {ticket
-                    ? '回查演出公开报价'
-                    : item.source === '苏宁易购'
-                      ? '回查上海公开报价'
-                      : vmall
-                        ? '回查同规格商城标价'
-                        : '回查原文报价'}
-                </Button>
-              )}
+              {watch &&
+                (!isOfficialStore(item.source) || item.source === '苏宁易购' || ticket || sameSkuQuote) && (
+                  <Button
+                    size="small"
+                    variant="outline"
+                    onClick={async () => {
+                      setIssue('')
+                      await update(() => api('review/' + item.id, 'POST'), '来源报价已更新')
+                    }}
+                  >
+                    {ticket
+                      ? '回查演出公开报价'
+                      : item.source === '苏宁易购'
+                        ? '回查上海公开报价'
+                        : sameSkuQuote
+                          ? '回查同规格商城标价'
+                          : '回查原文报价'}
+                  </Button>
+                )}
               {watch && item.source === '苏宁易购' && (
                 <CloudWatch id={item.id} historyChanged={refreshHistory} />
               )}

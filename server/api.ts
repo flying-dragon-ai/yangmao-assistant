@@ -44,6 +44,8 @@ import { bookListing, readBookQuote } from './book-compare.ts'
 import { readDamaiDetail } from './damai.ts'
 import { wechatProductId, wechatShopLink } from '../src/wechat-shop.ts'
 import { previewWechatShop, queryWechatShop } from './wechat-shop.ts'
+import { readXhsOffer } from './xiaohongshu.ts'
+import { xhsListing } from '../src/xiaohongshu-link.ts'
 
 export function createApp(
   file: string,
@@ -63,6 +65,7 @@ export function createApp(
     bookRequest?: typeof fetch
     damaiRequest?: typeof fetch
     wechatRequest?: typeof fetch
+    xhsRequest?: typeof fetch
   } = {},
 ) {
   const app = Fastify({ bodyLimit: 16384, logger: false })
@@ -282,9 +285,12 @@ export function createApp(
     importing = true
     nextImport = started + 2000
     try {
-      const offer = id.startsWith('a')
-        ? (await readDamaiDetail(id, options.damaiRequest)).offer
-        : await importArticle(id, existing)
+      const xhs = xhsListing(url)
+      const offer = xhs
+        ? { ...(await readXhsOffer(id, options.xhsRequest)), url: xhs.url }
+        : id.startsWith('a')
+          ? (await readDamaiDetail(id, options.damaiRequest)).offer
+          : await importArticle(id, existing)
       if (!store.get(id) || store.get(id).checked <= started)
         store.record(offer.source, [offer], Date.now(), null, undefined, true)
       return { id }

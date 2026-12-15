@@ -4,7 +4,7 @@ import {
   isTicketSource,
   offerIdPattern,
   sourcePrefixes,
-  sources,
+  catalogSources,
   type Item,
 } from '../src/model.ts'
 import { platformBatches, platformName } from '../src/platform-catalog.ts'
@@ -23,6 +23,8 @@ import { recheckMaoyan } from './maoyan.ts'
 import { readDamaiDetail } from './damai.ts'
 import { readVmallDetail } from './vmall-detail.ts'
 import { browserPath } from './windows.ts'
+import { readXhsOffer } from './xiaohongshu.ts'
+import { xhsListing } from '../src/xiaohongshu-link.ts'
 
 export function articleUrl(id: string) {
   if (/^g\d{1,26}$/.test(id)) return 'https://guangdiu.com/detail.php?id=' + id.slice(1)
@@ -30,6 +32,8 @@ export function articleUrl(id: string) {
   throw Error('无效来源')
 }
 export function articleId(value: string) {
+  const xhs = xhsListing(value)
+  if (xhs) return 'r' + xhs.sku
   try {
     const url = new URL(value.trim())
     if (url.protocol !== 'https:' || url.username || url.password || url.port) return null
@@ -144,6 +148,7 @@ export async function readArticle(item: Item) {
   if (item.source === '苏宁易购') return recheckSuning(item)
   if (item.source === '猫眼') return recheckMaoyan(item)
   if (item.source === '大麦') return { ...item, ...(await readDamaiDetail(item.id)).offer }
+  if (item.source === '小红书') return { ...item, ...(await readXhsOffer(item.id)), url: item.url }
   if (item.source === '华为商城') {
     if (!item.offer.startsWith('商城标价')) throw Error('来源此前为起价或预估价，保留上次报价')
     return { ...item, ...(await readVmallDetail(item.id)) }
@@ -155,7 +160,7 @@ export async function importArticle(id: string, existing?: Item) {
   if (existing?.source === '猫眼') return recheckMaoyan(existing)
   if (existing?.source === '华为商城' && browserPath()) return readArticle(existing)
   if (!existing && /^h\d{4,22}-\d{4,22}$/.test(id) && browserPath()) return readVmallDetail(id)
-  const official = sources.find(
+  const official = catalogSources.find(
     (source) => isOfficialStore(source) && sourcePrefixes[source] === id[0] && offerIdPattern.test(id),
   )
   if (official) {
@@ -183,7 +188,10 @@ export function reviews(store: Store, read = readArticle) {
     if (prior && Date.now() - prior < minutes * 60000) return Promise.resolve(false)
     const started = Date.now()
     const item = store.get(id)
-    if (isOfficialStore(item.source) && !['苏宁易购', '猫眼', '大麦', '华为商城'].includes(item.source))
+    if (
+      isOfficialStore(item.source) &&
+      !['苏宁易购', '猫眼', '大麦', '华为商城', '小红书'].includes(item.source)
+    )
       return Promise.resolve(false)
     const result = read(item)
       .then((updated) => {
@@ -196,7 +204,7 @@ export function reviews(store: Store, read = readArticle) {
             ? '已回查演出公开报价'
             : item.source === '苏宁易购'
               ? '已回查上海公开报价'
-              : item.source === '华为商城'
+              : item.source === '华为商城' || item.source === '小红书'
                 ? '已回查同规格商城标价'
                 : '已回查原文报价',
         )

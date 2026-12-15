@@ -2,6 +2,7 @@ import { vipIds } from './vip-link.ts'
 import { dewuProduct } from './dewu-link.ts'
 import { douyinLink } from './douyin-link.ts'
 import { suningProduct } from './suning-link.ts'
+import { xhsListing } from './xiaohongshu-link.ts'
 
 const productHosts: Record<string, string> = {
   'item.jd.com': '京东',
@@ -22,6 +23,7 @@ const productHosts: Record<string, string> = {
   'show.maoyan.com': '猫眼',
   'detail.damai.cn': '大麦',
   'm.damai.cn': '大麦',
+  'www.xiaohongshu.com': '小红书',
 }
 
 export function productLink(value: string) {
@@ -63,6 +65,10 @@ export function productLink(value: string) {
       const value = u.pathname === '/qqw/detail' ? queryId('id') : null
       if (!value || !/^[1-9]\d{3,11}$/.test(value)) return null
       id = value
+    } else if (platform === '小红书') {
+      const result = xhsListing(u.href)
+      if (!result) return null
+      return { platform, url: result.url, id: result.sku, sku: result.sku, vendor: null }
     } else if (platform === '大麦') {
       const path = u.pathname
       const value =

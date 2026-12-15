@@ -231,6 +231,17 @@ export const acceptance: Partial<Record<Platform, Partial<Record<Step, Evidence>
       'https://www.kuaishou.com/help/feedback/2772?categoryId=hot',
     ),
   },
+  小红书: {
+    discovery: evidence(
+      '部分验证',
+      '小红书商城商品详情',
+      '可通过商品链接读取规格、商城标价和券条件。目录关键词采集待接入。',
+      'https://www.xiaohongshu.com/goods-detail/64cb5fc5f7e7660001fd8ff8',
+    ),
+    jump: evidence('实测可用', '小红书商城商品页', 'Chrome 已按商品链接打开并核对同一规格。'),
+    monitoring: evidence('实测可用', '小红书商城商品详情', '支持按规格复查普通标价和保存历史。'),
+    coupon: evidence('部分验证', '小红书商城商品页', '已核对公开券条件和券后参考价，领券回执仍待本人核对。'),
+  },
   微信小店: {
     discovery: evidence(
       '部分验证',

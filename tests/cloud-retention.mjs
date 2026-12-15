@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as wait } from 'node:timers/promises'
 import { URL } from 'node:url'
-import { sources } from '../src/model.ts'
+import { catalogSources as sources } from '../src/model.ts'
 import { openStore } from '../server/store.ts'
 import { synchronizer } from '../server/sync.ts'
 

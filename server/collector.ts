@@ -1,7 +1,7 @@
 // Standalone public catalogue. No local account, notification or transaction routes.
 import { createServer } from 'node:http'
 import { DatabaseSync } from 'node:sqlite'
-import { sources, sourcePrefixes } from '../src/model.ts'
+import { catalogSources, sourcePrefixes } from '../src/model.ts'
 import { pull } from './sources.ts'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -47,7 +47,7 @@ async function refresh() {
   busy = true
   try {
     expire()
-    for (const s of sources) {
+    for (const s of catalogSources) {
       const now = Date.now()
       const prior = stats().find((row) => row.source === s)
       if (prior && now - Number(prior.checked) < period) continue
@@ -91,7 +91,7 @@ const server = createServer((req, res) => {
     const params = new URLSearchParams(search)
     const after = Number(params.get('after') || 0)
     const prefixes = new Set(params.get('sources') ?? 'gz')
-    const available = sources.filter((source) => prefixes.has(sourcePrefixes[source]))
+    const available = catalogSources.filter((source) => prefixes.has(sourcePrefixes[source]))
     const limit = Number(params.get('limit') ?? '10')
     if (
       Number.isSafeInteger(after) &&

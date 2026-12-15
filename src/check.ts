@@ -2,6 +2,7 @@ import { vipIds } from './vip-link.ts'
 import { dewuProduct, dewuUrl } from './dewu-link.ts'
 import { douyinLink } from './douyin-link.ts'
 import { productLink } from './product-link.ts'
+import { xhsListing } from './xiaohongshu-link.ts'
 
 export type Breakdown = {
   quantity: number
@@ -47,6 +48,7 @@ function productIdentity(value: string) {
     if (dewu) return dewuUrl(dewu)
     const vip = vipIds(url)
     if (vip) return 'https://detail.vip.com/detail-' + vip.brand + '-' + vip.goods + '.html'
+    if (url.hostname === 'www.xiaohongshu.com') return xhsListing(value)?.sku ?? null
     if (url.hostname === 'm.damai.cn' || url.hostname === 'detail.damai.cn') {
       const match = productLink(value)
       return match ? 'damai.cn/' + match.id : null

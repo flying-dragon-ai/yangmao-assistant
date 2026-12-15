@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { sources, sourcePrefixes } from '../src/model.ts'
+import { catalogSources as sources, sourcePrefixes } from '../src/model.ts'
 
 const base = 'http://127.0.0.1:17393'
 const active = await fetch(base + '/health', { signal: globalThis.AbortSignal.timeout(1000) })
@@ -44,7 +44,7 @@ try {
   )
   assert.equal(old.last, sources.length)
   const recent = await fetch(
-    base + '/catalog?after=0&sources=' + Object.values(sourcePrefixes).join(''),
+    base + '/catalog?after=0&sources=' + sources.map((source) => sourcePrefixes[source]).join(''),
   ).then((r) => r.json())
   assert.deepEqual(
     recent.events.map((item) => item.source),
@@ -56,6 +56,7 @@ try {
     ['华为商城', '当当'],
   )
   assert.equal((await fetch(base + '/catalog?after=0&sources=h1')).status, 404)
+  assert.equal((await fetch(base + '/catalog?after=0&sources=r')).status, 404)
   console.log('Catalogue negotiation and legacy sequence verified')
 } finally {
   child.kill()

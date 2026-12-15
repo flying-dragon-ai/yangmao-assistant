@@ -15,6 +15,7 @@ const official = {
   唯品会: 'https://www.vip.com/',
   得物: 'https://www.dewu.com/',
   抖音商城: 'https://www.douyin.com/',
+  小红书: 'https://www.xiaohongshu.com/',
 }
 export function withoutServiceCredentials() {
   return Object.fromEntries(

@@ -1,13 +1,13 @@
 import { load } from 'cheerio'
 import { platformName } from '../src/platform-catalog.ts'
-import { cents, sourcePrefixes, type Item, type Source } from '../src/model.ts'
+import { cents, sourcePrefixes, type CatalogSource, type Item } from '../src/model.ts'
 import { pullVmall } from './vmall.ts'
 import { pullSuning, suningHome, suningId } from './suning.ts'
 import { maoyanHome, pullMaoyan } from './maoyan.ts'
 import { damaiHome, pullDamai } from './damai.ts'
 import { productLink } from '../src/product-link.ts'
 
-export const urls: Record<Source, string> = {
+export const urls: Record<CatalogSource, string> = {
   什么值得买: 'https://www.smzdm.com/jingxuan/',
   逛丢: 'https://guangdiu.com/',
   小米商城: 'https://www.mi.com/shop',
@@ -26,6 +26,7 @@ export function officialOfferId(link: ReturnType<typeof productLink>) {
   if (link?.platform === '苏宁易购' && link.vendor) return suningId({ id: link.id, vendor: link.vendor })
   if (link?.platform === '猫眼') return 'y' + link.id
   if (link?.platform === '大麦') return 'a' + link.id
+  if (link?.platform === '小红书') return 'r' + link.id
   return null
 }
 function link(value: string | undefined, base: string, hosts: RegExp) {
@@ -60,7 +61,7 @@ export function category(title: string) {
       '数码家电',
       /手机|电脑|显卡|耳机|相机|硬盘|冰箱|洗衣机|电视|电饭|显示器|平板|充电|笔记本|空调|音箱|智能|风扇|打印|吸尘|键盘|电源|内存|路由|iPhone|MacBook|iPad|AirPods|Redmi|华为|小米|荣耀|数码/i,
     ],
-    ['服饰运动', /鞋|衣|裤|裙|外套|运动|背包|夹克|短袖|羽绒|冲锋|跑步|户外|袜|眼镜|棉服|T恤/i],
+    ['服饰运动', /鞋|衣|裤|裙|外套|运动|背包|夹克|短袖|羽绒|冲锋|跑步|户外|袜|眼镜|棉服|围巾|丝巾|披肩|T恤/i],
     [
       '食品生鲜',
       /牛奶|鲜|咖啡|饼干|饮料|大米|牛肉|鸡蛋|蛋糕|火腿|酒|酸奶|坚果|食用油|面包|水果|可乐|矿泉水|茶|巧克力|零食|粮|苹果汁|面条|虾|橙子|猪肉/,
@@ -110,7 +111,7 @@ function extractMi(html: string): Offer[] {
   return [...found.values()].slice(0, 200)
 }
 export function extract(
-  source: Exclude<Source, '华为商城' | '苏宁易购' | '猫眼' | '大麦'>,
+  source: Exclude<CatalogSource, '华为商城' | '苏宁易购' | '猫眼' | '大麦'>,
   html: string,
 ): Offer[] {
   if (source === '小米商城') return extractMi(html)
@@ -216,7 +217,7 @@ function extractDangdang(html: string): Offer[] {
   })
   return [...offers.values()].slice(0, 150)
 }
-export async function pull(source: Source) {
+export async function pull(source: CatalogSource) {
   if (source === '猫眼') return pullMaoyan()
   if (source === '大麦') return pullDamai()
   if (source === '华为商城' || source === '苏宁易购') {

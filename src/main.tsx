@@ -41,6 +41,7 @@ import { groupOffers } from './deal-groups'
 import { productLink } from './product-link'
 import { WechatPreview } from './WechatShop'
 import { wechatShopLink, type WechatShopPreview } from './wechat-shop'
+import { xhsListing } from './xiaohongshu-link'
 import './style.css'
 const importable =
   /^https:\/\/(?:(?:(?:www\.)?(?:smzdm|guangdiu|mi)\.com|(?:www|item)\.vmall\.com|product\.(?:dangdang|suning)\.com)\/|show\.maoyan\.com\/qqw\/detail\?)/i
@@ -121,6 +122,7 @@ function Card({
                   苏宁易购: '苏',
                   猫眼: '猫',
                   大麦: '麦',
+                  小红书: '红',
                 }[item.source]
               }
             </span>
@@ -354,10 +356,12 @@ function App() {
   const dewuInput = !!dewuShare(q.trim())
   const douyinInput = !!douyinLink(q.trim())
   const wechatInput = !!wechatShopLink(q.trim())
+  const xhsInput = !!xhsListing(q.trim())
   const canReadLink =
     dewuInput ||
     douyinInput ||
     wechatInput ||
+    xhsInput ||
     importable.test(q.trim()) ||
     productLink(q)?.platform === '大麦'
   const dewuProduct = page === 0 && dewu?.input === q.trim() ? dewu.product : undefined
@@ -533,7 +537,9 @@ function App() {
                         ? '查看抖音商品'
                         : wechatInput
                           ? '查看微信小店商品'
-                          : '读取优惠原文'}
+                          : xhsInput
+                            ? '读取小红书商品'
+                            : '读取优惠原文'}
                 </Button>
               )}
               {dewuProduct && <DewuProductPreview product={dewuProduct} />}
