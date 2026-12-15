@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile } from 'node:fs/promises'
 import { createServer } from 'node:https'
 import { resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
+import { URL } from 'node:url'
 import { chromium } from 'playwright'
 
 const base = 'http://127.0.0.1:4984'
@@ -40,6 +41,7 @@ execFileSync(
   { stdio: 'ignore', windowsHide: true, env: { ...process.env, MSYS2_ARG_CONV_EXCL: '*' } },
 )
 const requests = []
+const barkRequests = []
 const receiver = createServer({ cert: await readFile(cert), key: await readFile(key) }, (req, res) => {
   req.setEncoding('utf8')
   let body = ''
@@ -47,6 +49,17 @@ const receiver = createServer({ cert: await readFile(cert), key: await readFile(
     body += part
   })
   req.on('end', () => {
+    if (req.url === '/push') {
+      barkRequests.push(JSON.parse(body))
+      res
+        .writeHead(200, { 'Content-Type': 'application/json' })
+        .end(
+          JSON.stringify(
+            barkRequests.length === 1 ? { code: 400, message: 'bark-test-device' } : { code: 200 },
+          ),
+        )
+      return
+    }
     requests.push({ body, headers: req.headers })
     res.writeHead(requests.length === 1 ? 503 : 204).end()
   })
@@ -72,6 +85,11 @@ async function start() {
       NODE_EXTRA_CA_CERTS: cert,
       YANGMAO_WEBHOOK_URL: url,
       YANGMAO_WEBHOOK_SECRET: secret,
+      YANGMAO_BARK_KEY: 'bark-test-device',
+      YANGMAO_BARK_SERVER: new URL(url).origin,
+      YANGMAO_WECOM_WEBHOOK_URL: '',
+      YANGMAO_TELEGRAM_BOT_TOKEN: '',
+      YANGMAO_TELEGRAM_CHAT_ID: '',
     },
     stdio: 'inherit',
     windowsHide: true,
@@ -85,6 +103,7 @@ async function stop() {
   await exited
 }
 const status = async () => fetch(base + '/api/notices/webhook').then((r) => r.json())
+const bark = async () => fetch(base + '/api/notices/bark').then((r) => r.json())
 try {
   await start()
   browser = await chromium.launch({ channel: process.env.CHANNEL || 'chrome' })
@@ -117,6 +136,29 @@ try {
     assert.deepEqual(Object.keys(JSON.parse(request.body)), ['id', 'event', 'title', 'time'])
   }
   assert.doesNotMatch(JSON.stringify(await status()), /test-location|local-webhook-test/)
+  assert.equal(barkRequests.length, 0)
+  browser = await chromium.launch({ channel: process.env.CHANNEL || 'chrome' })
+  const inbox = await browser.newPage()
+  await inbox.goto(base)
+  await inbox.getByRole('button', { name: '打开消息中心', exact: true }).click()
+  await inbox.getByText('Bark 送达记录', { exact: true }).click()
+  await inbox.getByRole('button', { name: '发送 Bark 测试' }).click()
+  const failed = await until(async () =>
+    (await bark()).deliveries.find((row) => row.detail === '平台代码 400' && row.state === 'failed'),
+  )
+  assert.doesNotMatch(JSON.stringify(await bark()), /bark-test-device/)
+  await inbox.getByRole('button', { name: '重试', exact: true }).click()
+  await until(async () =>
+    (await bark()).deliveries.find((row) => row.id === failed.id && row.state === 'sent'),
+  )
+  await inbox
+    .getByText(/平台已受理/)
+    .first()
+    .waitFor()
+  await browser.close()
+  browser = undefined
+  assert.deepEqual(barkRequests[0], barkRequests[1])
+  assert.equal(requests.length, 2)
   const coupon = await fetch(base + '/api/entries', {
     method: 'POST',
     headers: { 'X-Yangmao': 'local', 'Content-Type': 'application/json' },
@@ -137,6 +179,12 @@ try {
   assert.equal(requests.length, 3)
   assert.equal(JSON.parse(requests[2].body).event, 'coupon-expiry')
   assert.doesNotMatch(requests[2].body, /private-coupon-label|京东/)
+  await until(async () =>
+    (await bark()).deliveries.find((row) => row.event === 'coupon-expiry' && row.state === 'sent'),
+  )
+  assert.equal(barkRequests.length, 3)
+  assert.equal(barkRequests[2].title, '优惠券将到期')
+  assert.doesNotMatch(JSON.stringify(barkRequests[2]), /private-coupon-label|京东/)
   console.log(
     'Webhook reached loopback HTTPS, retried after restart and delivered a coupon reminder while browser closed',
   )

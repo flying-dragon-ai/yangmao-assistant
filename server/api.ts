@@ -30,8 +30,9 @@ import { openStore } from './store.ts'
 import { scheduler } from './scheduler.ts'
 import { synchronizer } from './sync.ts'
 import { productLink, type pull } from './sources.ts'
-import { webhookSender, webhookTarget } from './webhook.ts'
-import type { WebhookStatus } from '../src/notification.ts'
+import { webhookSender } from './webhook.ts'
+import { channelLabels, notificationChannels, type WebhookStatus } from '../src/notification.ts'
+import { noticeChannels } from './notice-channels.ts'
 import { canVerifyProduct } from '../src/deal-groups.ts'
 import { meituanCampaigns } from './meituan-campaigns.ts'
 
@@ -52,11 +53,15 @@ export function createApp(
   } = {},
 ) {
   const app = Fastify({ bodyLimit: 16384, logger: false })
-  const hookUrl = process.env.YANGMAO_WEBHOOK_URL
-  const hook = webhookTarget(hookUrl, process.env.YANGMAO_WEBHOOK_SECRET)
-  const store = openStore(file, hook?.id)
+  const channels = noticeChannels(process.env)
+  const store = openStore(
+    file,
+    Object.fromEntries(notificationChannels.map((name) => [name, channels[name].target?.id])),
+  )
   const listCampaigns = meituanCampaigns(store.readCampaigns, store.saveCampaigns, options.campaignRequest)
-  const webhook = webhookSender(hook, store.outbox, options.webhookRequest)
+  const senders = notificationChannels.map((name) =>
+    webhookSender(channels[name].target, store.noticeOutbox(name), options.webhookRequest),
+  )
   const sync = synchronizer(store)
   const jobs = scheduler(store, options.fetcher, sync)
   const openAccount = options.openAccount ?? openProfile
@@ -84,7 +89,7 @@ export function createApp(
     clearTimeout(timer)
     timer = undefined
     await jobs.stop()
-    await webhook.stop()
+    await Promise.all(senders.map((sender) => sender.stop()))
     store.close()
   })
   app.addHook('onRequest', async (req, reply) => {
@@ -651,20 +656,28 @@ export function createApp(
   app.post('/api/notices/test', async () =>
     store.notify('通知测试', '本地消息中心已就绪。此消息不会计入降价或省钱记录。'),
   )
-  app.get('/api/notices/webhook', async (): Promise<WebhookStatus> => ({
-    state: hook ? 'ready' : hookUrl ? 'invalid' : 'disabled',
-    deliveries: store.outbox.recent(),
-  }))
-  app.post('/api/notices/webhook/test', async (_req, reply) => {
-    if (!hook) return reply.code(503).send({ error: 'Webhook 尚未配置' })
-    if (store.outbox.recent().some((row) => row.event === 'test' && Date.now() - row.time < 15000))
+  const noticeChannel = z.object({ channel: z.enum(notificationChannels) })
+  app.get('/api/notices/:channel', async (req): Promise<WebhookStatus> => {
+    const { channel } = noticeChannel.parse(req.params)
+    return { state: channels[channel].state, deliveries: store.noticeOutbox(channel).recent() }
+  })
+  app.post('/api/notices/:channel/test', async (req, reply) => {
+    const { channel } = noticeChannel.parse(req.params)
+    const label = channelLabels[channel]
+    if (!channels[channel].target) return reply.code(503).send({ error: label + ' 尚未正确配置' })
+    if (
+      store
+        .noticeOutbox(channel)
+        .recent()
+        .some((row) => row.event === 'test' && Date.now() - row.time < 15000)
+    )
       return reply.code(429).send({ error: '刚发送过测试消息，请稍后再试' })
-    store.notify('Webhook 测试', '测试消息已加入 Webhook 发送队列。', null, 'test')
+    store.notify(label + ' 测试', '测试消息已加入 ' + label + ' 发送队列。', null, 'test', channel)
     return { ok: true }
   })
-  app.post('/api/notices/webhook/:id/retry', async (req, reply) => {
-    const { id } = z.object({ id: z.uuid() }).parse(req.params)
-    if (!hook || !store.outbox.retry(id, Date.now()))
+  app.post('/api/notices/:channel/:id/retry', async (req, reply) => {
+    const { id, channel } = noticeChannel.extend({ id: z.uuid() }).parse(req.params)
+    if (!channels[channel].target || !store.noticeOutbox(channel).retry(id, Date.now()))
       return reply.code(409).send({ error: '这条消息当前无法重试' })
     return { ok: true }
   })

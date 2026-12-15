@@ -22,14 +22,17 @@ import {
   type Point,
 } from '../src/model.ts'
 import type { Offer } from './sources.ts'
-import type { WebhookEvent } from '../src/notification.ts'
-import { webhookOutbox } from './webhook.ts'
+import { notificationChannels, type NotificationChannel, type WebhookEvent } from '../src/notification.ts'
+import { webhookOutboxes } from './webhook.ts'
 import type { PurchaseReview } from '../src/purchase.ts'
 import type { ProtectionCase, ProtectionOutcome, ProtectionRequest } from '../src/protection.ts'
 import type { SavedCampaigns } from './meituan-campaigns.ts'
 
 const dialect = new SQLiteSyncDialect()
-export function openStore(path: string, webhookTarget?: string) {
+export function openStore(
+  path: string,
+  notificationTargets?: string | Partial<Record<NotificationChannel, string>>,
+) {
   const db = new DatabaseSync(path)
   db.exec(`PRAGMA busy_timeout=3000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
  CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, source TEXT NOT NULL, title TEXT, platform TEXT, category TEXT, price INTEGER NOT NULL CHECK (price > 0), offer TEXT, url TEXT, buy TEXT, image TEXT, checked INTEGER, firstSeen INTEGER);
@@ -86,7 +89,12 @@ export function openStore(path: string, webhookTarget?: string) {
       DROP TABLE entries_before_metadata;
       CREATE UNIQUE INDEX entries_identity ON entries(platform, kind, label, coalesce(account, ''));`)
   })
-  const outbox = webhookOutbox(db, webhookTarget)
+  const targets =
+    typeof notificationTargets === 'string' ? { webhook: notificationTargets } : (notificationTargets ?? {})
+  const outboxes = webhookOutboxes(db)
+  const outbox = outboxes(targets.webhook)
+  const noticeOutbox = (channel: NotificationChannel) => outboxes(targets[channel])
+  const activeChannels = notificationChannels.filter((channel) => targets[channel])
   function prepare(q: SQL) {
     const { sql: text, params } = dialect.sqlToQuery(q)
     return { stmt: db.prepare(text), args: params as SQLInputValue[] }
@@ -118,16 +126,23 @@ export function openStore(path: string, webhookTarget?: string) {
   type CheckoutWatch = { scope: string; target: number; lastObserved: number; low: number | null }
   const checkoutWatch = (id: string) =>
     rows<CheckoutWatch>(sql`SELECT * FROM checkout_watches WHERE deal=${id}`)[0]
-  function notify(title: string, body: string, deal: string | null = null, event?: WebhookEvent) {
+  function notify(
+    title: string,
+    body: string,
+    deal: string | null = null,
+    event?: WebhookEvent,
+    only?: NotificationChannel,
+  ) {
     const time = Date.now()
+    const queued = event ? activeChannels.filter((channel) => !only || channel === only) : []
     function save() {
       const result = execute(
         sql`INSERT INTO notices(title,body,deal,time) VALUES (${title},${body},${deal},${time})`,
       )
-      if (event) outbox.enqueue(event, time)
+      if (event) for (const channel of queued) noticeOutbox(channel).enqueue(event, time)
       return { id: Number(result.lastInsertRowid), title, body, deal, time, seen: false }
     }
-    return event && webhookTarget && !db.isTransaction ? tx(save) : save()
+    return queued.length && !db.isTransaction ? tx(save) : save()
   }
   function record(
     source: Source,
@@ -254,6 +269,7 @@ export function openStore(path: string, webhookTarget?: string) {
   );`)
   return {
     outbox,
+    noticeOutbox,
     readCampaigns() {
       const [row] = rows<{ checked: number; detail: string }>(
         sql`SELECT checked,detail FROM public_campaigns`,

@@ -63,6 +63,8 @@ pnpm dev
 - 系统设置的“平台覆盖与验收”显示 29 个计划平台。每项已核对的能力可展开查看渠道、日期和证据。得物普通竞价交易的市场差价规则已标注。 [得物用户协议](https://dewu.com/usage)
 - 通用 Webhook 默认关闭。在本机进程设置 `YANGMAO_WEBHOOK_URL` 为自己的 HTTPS 接收地址后重启，在消息中心展开“Webhook 送达记录”发送测试。支持订阅命中、来源降价、结算复核达标或新低、开抢和优惠券到期。仅发送通用标题、事件类型、时间和消息 ID。关页后本机服务继续发送，失败记录可手动重试。没有浏览器端的凭证输入。
 - 接收端处理 JSON `POST`，可用 `Idempotency-Key` 去重。配置 `YANGMAO_WEBHOOK_SECRET` 时，`X-Yangmao-Signature` 为 `sha256=` 加原始请求体的 HMAC-SHA256 十六进制值。网络失败、HTTP 408、429 和 5xx 按间隔重试，最多尝试四次。接收地址变更后，旧地址的未送达记录留在原接收地址队列。
+- 企业微信、Bark 和 Telegram 可分别启用。在本机启动进程设置对应环境变量后重启，消息中心的每个通道单独测试、查看结果或重试。企业微信使用 `YANGMAO_WECOM_WEBHOOK_URL`，填群机器人的官方地址。Bark 使用 `YANGMAO_BARK_KEY`，自托管时再设 `YANGMAO_BARK_SERVER` 为服务器 HTTPS 基础地址。Telegram 使用 `YANGMAO_TELEGRAM_BOT_TOKEN` 和 `YANGMAO_TELEGRAM_CHAT_ID`，Bot 需要对该会话有发送权限。 [企业微信配置](https://developer.work.weixin.qq.com/document/path/91770) · [Bark](https://bark.day.app/) · [Telegram Bot API](https://core.telegram.org/bots/api#sendmessage)
+- 三个通道的「平台已受理」来自各自的成功响应。是否在群聊或设备看到消息仍需查看接收端。推送只含通用标题、时间和消息编号。凭证仅从本机环境读取，状态接口及发布包只含程序和脱敏信息。网络中断后的重试会沿用同一编号，原生推送可能重复显示。
 - 台账按兑现日期和平台、账号、品类统计。给已在平台券包核对的优惠券登记到期时间后，本机会在到期前一天发送站内消息。
 - 京东账号可直接打开官方券包和价保页面。价保台账可按本机订单别名登记申请，上一笔结果未明时暂停追加。确认平台允许追加后，系统按相对已申请总差额的增量登记。现金到账、返券和积分分别记账。
 - 开抢提醒送达后 15 分钟内可复核本次购买。记录要来自开抢后的结算页并保持在最近 5 分钟内。确认窗口最长 3 分钟，库存由用户核对。确认成功后打开独立账号的原商品页。平台创单和支付仍在商城操作。
