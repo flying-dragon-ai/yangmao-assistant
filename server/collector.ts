@@ -11,15 +11,40 @@ const db = new DatabaseSync(join(dir, 'catalog.sqlite'))
 db.exec(`PRAGMA journal_mode=WAL;
  CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT,created INTEGER NOT NULL,source TEXT NOT NULL,items TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS created_ix ON events(created);
- CREATE TABLE IF NOT EXISTS logs(source TEXT PRIMARY KEY, checked INTEGER NOT NULL, found INTEGER NOT NULL, status TEXT NOT NULL);`)
+ CREATE TABLE IF NOT EXISTS logs(source TEXT PRIMARY KEY, checked INTEGER NOT NULL, found INTEGER NOT NULL, status TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS retention(id INTEGER PRIMARY KEY CHECK(id=1), expiredThrough INTEGER NOT NULL);
+ INSERT OR IGNORE INTO retention VALUES(1,0);
+ UPDATE retention SET expiredThrough=max(expiredThrough,coalesce(
+   (SELECT min(seq)-1 FROM events), (SELECT seq FROM sqlite_sequence WHERE name='events'), 0)) WHERE id=1;`)
 const stats = () => db.prepare('select * from logs order by source').all()
-const summary = () => db.prepare('select min(seq) first, max(seq) last,count(*) batches from events').get()
+const summary = () =>
+  db
+    .prepare(
+      `SELECT min(seq) first, nullif(max(coalesce(max(seq),0),expiredThrough),0) last,
+      count(seq) batches, expiredThrough FROM retention LEFT JOIN events ON 1=1 WHERE retention.id=1`,
+    )
+    .get()
+function expire() {
+  const cutoff = Date.now() - 30 * 86400000
+  const stale = db.prepare('SELECT max(seq) AS seq FROM events WHERE created < ?').get(cutoff)?.seq
+  if (typeof stale !== 'number') return
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    db.prepare('UPDATE retention SET expiredThrough=max(expiredThrough,?) WHERE id=1').run(stale)
+    db.prepare('DELETE FROM events WHERE created < ?').run(cutoff)
+    db.exec('COMMIT')
+  } catch (err) {
+    db.exec('ROLLBACK')
+    throw err
+  }
+}
 let busy = false
 const period = 30 * 60 * 1000
 async function refresh() {
   if (busy) return
   busy = true
   try {
+    expire()
     for (const s of sources) {
       const now = Date.now()
       const prior = stats().find((row) => row.source === s)
@@ -41,7 +66,6 @@ async function refresh() {
       db.prepare('insert or replace into logs values(?,?,?,?)').run(s, now, found, status)
       console.log(JSON.stringify({ source: s, checked: now, found, status }))
     }
-    db.prepare('delete from events where created<?').run(Date.now() - 30 * 86400000)
   } finally {
     busy = false
   }
@@ -59,13 +83,28 @@ const server = createServer((req, res) => {
     const after = Number(params.get('after') || 0)
     const prefixes = new Set(params.get('sources') ?? 'gz')
     const available = sources.filter((source) => prefixes.has(sourcePrefixes[source]))
-    if (Number.isSafeInteger(after) && after >= 0 && available.length && available.length === prefixes.size) {
+    const limit = Number(params.get('limit') ?? '10')
+    if (
+      Number.isSafeInteger(after) &&
+      after >= 0 &&
+      available.length &&
+      available.length === prefixes.size &&
+      Number.isSafeInteger(limit) &&
+      limit >= 1 &&
+      limit <= 30
+    ) {
+      try {
+        expire()
+      } catch (err) {
+        console.error('公开目录清理失败', err)
+        res.statusCode = 503
+        res.end('{}')
+        return
+      }
       const placeholders = available.map(() => '?').join(',')
       const rows = db
-        .prepare(
-          'select * from events where seq>? and source in (' + placeholders + ') order by seq limit 10',
-        )
-        .all(after, ...available)
+        .prepare('select * from events where seq>? and source in (' + placeholders + ') order by seq limit ?')
+        .all(after, ...available, limit)
       res.end(
         JSON.stringify({
           ...summary(),

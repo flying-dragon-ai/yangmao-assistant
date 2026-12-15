@@ -1,5 +1,6 @@
 import { productLink, type Offer } from './sources.ts'
 import { dewuProduct, dewuUrl } from '../src/dewu-link.ts'
+import { douyinLink } from '../src/douyin-link.ts'
 
 // Only inspect public landing-page metadata. Do not execute scripts, send cookies or request a merchant page.
 const paths: Record<string, RegExp> = {
@@ -33,6 +34,7 @@ function vipRedirect(url: URL) {
 export function destination(value: string, platform: string) {
   const u = safeUrl(value)
   if (!u) return null
+  if (platform === '抖音商城') return douyinLink(u.href)?.url ?? null
   if (platform === '得物') {
     const product = dewuProduct(u)
     return product && dewuUrl(product)

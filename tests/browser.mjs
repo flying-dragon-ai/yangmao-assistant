@@ -266,6 +266,20 @@ try {
       await nav(0)
     }
   } else await byRole('关闭').click()
+  await page
+    .getByLabel('搜索优惠')
+    .fill(
+      '抖音商品 https://haohuo.jinritemai.com/views/product/item2?id=3844860747389731062&pick_source=fixture',
+    )
+  await byRole('查看抖音商品').click()
+  const douyin = page.getByRole('region', { name: '抖音商城商品' })
+  await douyin.getByText('商品编号 3844860747389731062', { exact: true }).waitFor()
+  const mall = douyin.getByRole('link', { name: '抖音官方商品入口' })
+  assert.equal(
+    await mall.getAttribute('href'),
+    'https://haohuo.jinritemai.com/views/product/item2?id=3844860747389731062',
+  )
+  await page.getByLabel('搜索优惠').clear()
   await page.setViewportSize({ width: 390, height: 844 })
   await cards.first().waitFor()
   await page.waitForTimeout(600)

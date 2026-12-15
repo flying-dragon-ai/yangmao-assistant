@@ -179,4 +179,33 @@ export const acceptance: Partial<Record<Platform, Partial<Record<Step, Evidence>
       'https://dewu.com/usage',
     ),
   },
+  抖音商城: {
+    discovery: evidence(
+      '待授权',
+      '抖音精选联盟',
+      '商品参考价查询需要开放平台应用和达人或抖客授权',
+      'https://op.jinritemai.com/docs/api-docs/61/2866',
+    ),
+    jump: evidence(
+      '部分验证',
+      '抖音商城分享地址',
+      '已核对官方商品编号格式，网页提示在 App 查看',
+      'https://support.oceanengine.com/support/content/138699?mappingType=2&pageId=454&spaceId=247',
+    ),
+    checkout: evidence('待授权', '抖音 App', '直播时段、专属优惠和个人应付待真实结算复核'),
+  },
+  快手: {
+    discovery: evidence(
+      '待授权',
+      '快手小店开放平台',
+      '商品详情接口需要商家授权，买家公开报价待验证',
+      'https://open.kwaixiaodian.com/zone/new/docs/api?name=open.item.get&version=1',
+    ),
+    jump: evidence(
+      '部分验证',
+      '快手 App',
+      '官方文档确认视频可关联商品，分享样本的商品跳转待测',
+      'https://www.kuaishou.com/help/feedback/2772?categoryId=hot',
+    ),
+  },
 }

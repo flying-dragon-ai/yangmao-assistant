@@ -34,6 +34,8 @@ import { Button } from './components/ui/button'
 import { Settings, Inbox as Messages } from './Settings'
 import { DewuProductPreview } from './DewuProductPreview'
 import { dewuShare, type DewuPreview } from './dewu-link'
+import { DouyinProductPreview } from './DouyinProductPreview'
+import { douyinLink, type DouyinPreview } from './douyin-link'
 import './style.css'
 const importable =
   /^https:\/\/(?:(?:www\.)?(?:smzdm|guangdiu|mi)\.com|(?:www|item)\.vmall\.com|product\.(?:dangdang|suning)\.com)\//i
@@ -142,6 +144,7 @@ function App() {
   const [updating, spin] = useState(false)
   const [importing, importBusy] = useState(false)
   const [dewu, setDewu] = useState<{ input: string; product: DewuPreview }>()
+  const [douyin, setDouyin] = useState<{ input: string; product: DouyinPreview }>()
   const [message, toast] = useState('')
   const timer = useRef<number>(0)
   const latestNotice = useRef<number | undefined>(undefined)
@@ -244,6 +247,11 @@ function App() {
         setDewu({ input, product: await api<DewuPreview>('dewu/preview', 'POST', { url: input }) })
         return
       }
+      if (douyinLink(input)) {
+        setDouyin(undefined)
+        setDouyin({ input, product: await api<DouyinPreview>('douyin/preview', 'POST', { url: input }) })
+        return
+      }
       const { id } = await api<{ id: string }>('articles/import', 'POST', { url: input })
       reset()
       await reload()
@@ -296,7 +304,10 @@ function App() {
   const busy = updating || feed?.busy
   const lastRun = feed?.runs.find((x) => !x.error)
   const dewuInput = !!dewuShare(q.trim())
+  const douyinInput = !!douyinLink(q.trim())
+  const canReadLink = dewuInput || douyinInput || importable.test(q.trim())
   const dewuProduct = page === 0 && dewu?.input === q.trim() ? dewu.product : undefined
+  const douyinProduct = page === 0 && douyin?.input === q.trim() ? douyin.product : undefined
   return (
     <div className="shell">
       {mobile && <button className="shade" aria-label="收起导航" onClick={() => menu(false)} />}
@@ -358,8 +369,7 @@ function App() {
                 query(e.target.value)
               }}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !importing && (dewuInput || importable.test(q.trim())))
-                  void importByUrl()
+                if (e.key === 'Enter' && !importing && canReadLink) void importByUrl()
               }}
             />
             <kbd>/</kbd>
@@ -449,7 +459,7 @@ function App() {
                   onChange={order}
                 />
               </div>
-              {page === 0 && (dewuInput || importable.test(q.trim())) && (
+              {page === 0 && canReadLink && (
                 <Button
                   className="mb-3"
                   size="small"
@@ -458,16 +468,17 @@ function App() {
                   onClick={importByUrl}
                 >
                   <ArrowUpRight size={15} />
-                  {dewuInput
-                    ? importing
-                      ? '正在读取商品…'
-                      : '查看得物商品'
-                    : importing
-                      ? '正在读取原文…'
-                      : '读取优惠原文'}
+                  {importing
+                    ? '正在读取…'
+                    : dewuInput
+                      ? '查看得物商品'
+                      : douyinInput
+                        ? '查看抖音商品'
+                        : '读取优惠原文'}
                 </Button>
               )}
               {dewuProduct && <DewuProductPreview product={dewuProduct} />}
+              {douyinProduct && <DouyinProductPreview product={douyinProduct} />}
               {showFilters && (
                 <div className="extra">
                   <label>
@@ -550,7 +561,7 @@ function App() {
                     <div className="skeleton" key={i} />
                   ))}
                 </div>
-              ) : dewuProduct ? null : (
+              ) : dewuProduct || douyinProduct ? null : (
                 <div className="empty panel">
                   <Inbox size={34} />
                   <h2>

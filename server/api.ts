@@ -18,6 +18,8 @@ import { pddGoodsSign, pddPromotions } from './pdd-promotions.ts'
 import { vipUnion } from './vip-union.ts'
 import { vipIds } from '../src/vip-link.ts'
 import { inspectDewu } from './dewu.ts'
+import { lookupDouyin } from './douyin-open.ts'
+import { douyinLink, type DouyinPreview } from '../src/douyin-link.ts'
 import { articleId, importArticle } from './article.ts'
 import { taobaoIdentity, taobaoLocator, taobaoSessions } from './taobao-open.ts'
 import { purchases } from './purchase.ts'
@@ -40,6 +42,7 @@ export function createApp(
     taobaoRequest?: typeof fetch
     vipRequest?: typeof fetch
     dewuRequest?: typeof fetch
+    douyinRequest?: typeof fetch
   } = {},
 ) {
   const app = Fastify({ bodyLimit: 16384, logger: false })
@@ -226,6 +229,38 @@ export function createApp(
   let locating = false
   let dewuBusy = false
   let nextDewu = 0
+  let douyinBusy = false
+  let nextDouyin = 0
+  const douyinKey = process.env.YANGMAO_DOUYIN_APP_KEY
+  const douyinSecret = process.env.YANGMAO_DOUYIN_APP_SECRET
+  const douyinToken = process.env.YANGMAO_DOUYIN_ACCESS_TOKEN
+  app.post('/api/douyin/preview', async (req, reply) => {
+    const { url } = z.object({ url: z.string().trim().max(4096) }).parse(req.body)
+    const link = douyinLink(url)
+    if (!link) return reply.code(400).send({ error: '请粘贴含商品编号的抖音商城官方商品链接' })
+    const result = (
+      status: DouyinPreview['status'],
+      quote: DouyinPreview['quote'] = null,
+    ): DouyinPreview => ({ ...link, status, quote, checked: Date.now() })
+    if (!douyinKey || !douyinSecret || !douyinToken) return result('unconfigured')
+    if (douyinBusy || Date.now() < nextDouyin)
+      return reply.code(429).send({ error: '刚发起过查询，请稍后再试' })
+    nextDouyin = Date.now() + 2000
+    douyinBusy = true
+    try {
+      const quote = await lookupDouyin(
+        { key: douyinKey, secret: douyinSecret, token: douyinToken },
+        link.id,
+        options.douyinRequest,
+      )
+      return result(quote ? 'quoted' : 'no-match', quote)
+    } catch {
+      nextDouyin = Date.now() + 60000
+      return result('unavailable')
+    } finally {
+      douyinBusy = false
+    }
+  })
   app.post('/api/dewu/preview', async (req, reply) => {
     const { url } = z.object({ url: z.string().trim().max(4096) }).parse(req.body)
     if (dewuBusy || Date.now() < nextDewu) return reply.code(429).send({ error: '刚发起过读取，请稍后再试' })

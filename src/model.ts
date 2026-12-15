@@ -77,6 +77,7 @@ export const platforms = [
   '苏宁易购',
   '唯品会',
   '得物',
+  '抖音商城',
 ] as const
 export type Account = {
   id: string

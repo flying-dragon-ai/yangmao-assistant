@@ -14,6 +14,7 @@ const official = {
   苏宁易购: 'https://www.suning.com/',
   唯品会: 'https://www.vip.com/',
   得物: 'https://www.dewu.com/',
+  抖音商城: 'https://www.douyin.com/',
 }
 function withoutServiceCredentials() {
   return Object.fromEntries(

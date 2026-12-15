@@ -1,5 +1,6 @@
 import { vipIds } from './vip-link.ts'
 import { dewuProduct, dewuUrl } from './dewu-link.ts'
+import { douyinLink } from './douyin-link.ts'
 
 export type Breakdown = {
   quantity: number
@@ -39,6 +40,8 @@ export function audit(input: Breakdown) {
 function productIdentity(value: string) {
   try {
     const url = new URL(value)
+    const douyin = douyinLink(value)
+    if (douyin) return 'haohuo.jinritemai.com/' + douyin.id
     const dewu = dewuProduct(url)
     if (dewu) return dewuUrl(dewu)
     const vip = vipIds(url)

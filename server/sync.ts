@@ -31,8 +31,9 @@ function hasMatchingProduct(item: Offer) {
   return item.id === officialOfferId(product)
 }
 const page = z.object({
-  first: z.number().int().nullable(),
-  last: z.number().int().nullable(),
+  first: z.number().int().positive().nullable(),
+  last: z.number().int().positive().nullable(),
+  expiredThrough: z.number().int().min(0).optional(),
   events: z
     .array(
       z.object({
@@ -57,7 +58,7 @@ const page = z.object({
           .max(500),
       }),
     )
-    .max(10),
+    .max(30),
 })
 export function synchronizer(store: Store, request = fetch) {
   const prefixes = sources.map((source) => sourcePrefixes[source]).join('')
@@ -66,9 +67,9 @@ export function synchronizer(store: Store, request = fetch) {
     let count = 0,
       gap = false
     let supported = prefixes
-    for (let pages = 0; pages < 300; pages++) {
+    for (let pages = 0; pages < 1200; pages++) {
       const cursor = store.sync().cursor
-      const query = new URLSearchParams({ after: String(cursor), sources: supported })
+      const query = new URLSearchParams({ after: String(cursor), sources: supported, limit: '30' })
       const options = {
         signal: AbortSignal.timeout(10000),
         redirect: 'error' as const,
@@ -83,10 +84,13 @@ export function synchronizer(store: Store, request = fetch) {
       if (!res.ok) throw Error('同步连接不可用')
       const data = page.parse(await res.json())
       if (data.last !== null && data.last < cursor) throw Error('远端记录发生变化，请检查版本')
-      if (cursor && data.first && data.first > cursor + 1) gap = true
+      const expired = Math.max(data.expiredThrough ?? 0, (data.first ?? 1) - 1)
+      if ((data.last ?? 0) < expired) throw Error('远端留存位置无效')
+      if (cursor && expired > cursor && store.noteSyncGap(expired)) gap = true
       for (const batch of data.events) {
         if (
           batch.seq <= store.sync().cursor ||
+          batch.seq > (data.last ?? 0) ||
           batch.created > Date.now() + 300000 ||
           batch.items.some(
             (x) =>
@@ -97,10 +101,9 @@ export function synchronizer(store: Store, request = fetch) {
         store.record(batch.source, batch.items, batch.created, null, batch.seq)
         count += batch.items.length
       }
-      if (!data.events.length || store.sync().cursor === data.last) break
+      if (!data.events.length || store.sync().cursor === data.last) return { count, gap }
     }
-    if (gap) store.notify('云端历史有缺口', '离线时间超出云端留存范围，已同步可用记录。')
-    return { count, gap }
+    throw Error('远端历史尚未读完，已保留本次同步位置')
   }
   return () =>
     (flight ??= read().finally(() => {

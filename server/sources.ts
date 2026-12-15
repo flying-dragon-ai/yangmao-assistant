@@ -5,6 +5,7 @@ import { pullVmall } from './vmall.ts'
 import { pullSuning, suningHome, suningId, suningProduct } from './suning.ts'
 import { vipIds } from '../src/vip-link.ts'
 import { dewuProduct } from '../src/dewu-link.ts'
+import { douyinLink } from '../src/douyin-link.ts'
 
 export const urls: Record<Source, string> = {
   什么值得买: 'https://www.smzdm.com/jingxuan/',
@@ -30,6 +31,7 @@ const productHosts: Record<string, string> = {
   'm.vip.com': '唯品会',
   'fast.dewu.com': '得物',
   'm.dewu.com': '得物',
+  'haohuo.jinritemai.com': '抖音商城',
 }
 export function productLink(value: string) {
   try {
@@ -69,6 +71,8 @@ export function productLink(value: string) {
       if (!product) return null
       id = product.id
       sku = product.sku
+    } else if (productHosts[host] === '抖音商城') {
+      id = douyinLink(u.href)?.id
     } else if (host === 'mobile.yangkeduo.com') {
       id = u.pathname === '/goods.html' ? queryId('goods_id') : null
     } else if (productHosts[host] === '华为商城') {

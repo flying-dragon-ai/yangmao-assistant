@@ -41,6 +41,7 @@ export function openStore(path: string) {
  CREATE TABLE IF NOT EXISTS notices(id INTEGER PRIMARY KEY, title TEXT,body TEXT,deal TEXT,time INTEGER,seen INTEGER DEFAULT 0);
  CREATE TABLE IF NOT EXISTS config(id INTEGER PRIMARY KEY CHECK(id=1),value TEXT);
  CREATE TABLE IF NOT EXISTS sync(id INTEGER PRIMARY KEY CHECK(id=1),cursor INTEGER,updated INTEGER);
+ CREATE TABLE IF NOT EXISTS sync_gap(id INTEGER PRIMARY KEY CHECK(id=1), through INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, platform TEXT, name TEXT, bucket TEXT, paused INTEGER, UNIQUE(platform,name));
  CREATE TABLE IF NOT EXISTS account_identity(
    account TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, state TEXT NOT NULL, checked INTEGER NOT NULL
@@ -186,6 +187,14 @@ export function openStore(path: string) {
       cursor: 0,
       updated: 0,
     }
+  const noteSyncGap = (through: number) =>
+    tx(() => {
+      const old = rows<{ through: number }>(sql`SELECT through FROM sync_gap WHERE id=1`)[0]?.through ?? 0
+      if (through <= old) return false
+      execute(sql`INSERT OR REPLACE INTO sync_gap VALUES(1,${through})`)
+      notify('云端历史有缺口', '云端仅保留最近 30 天，离线期间的部分公开报价已过期。')
+      return true
+    })
   function state() {
     return {
       entries: rows<Entry>(
@@ -425,6 +434,7 @@ export function openStore(path: string) {
     readConfig,
     state,
     sync,
+    noteSyncGap,
     history: (id: string) => rows<Point>(sql`SELECT time,price FROM prices WHERE id=${id} ORDER BY time`),
     save: (id: string, target: number | null, product: string | null) => {
       const item = get(id)
