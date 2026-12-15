@@ -14,6 +14,21 @@ function safeUrl(value: string, base?: string) {
     /* ignore malformed addresses */
   }
 }
+function vipRedirect(url: URL) {
+  if (url.hostname !== 't.vip.com' || url.pathname !== '/redirect.php') return null
+  const [value, repeated] = url.searchParams.getAll('url')
+  if (!value || repeated !== undefined || value.length > 6000) return null
+  try {
+    if (value.startsWith('https://')) return destination(value, '唯品会')
+    if (!/^[\w+/-]+={0,2}$/.test(value)) return null
+    const payload: unknown = JSON.parse(Buffer.from(value, 'base64').toString('utf8'))
+    if (payload && typeof payload === 'object' && 'desturl' in payload && typeof payload.desturl === 'string')
+      return destination(payload.desturl, '唯品会')
+  } catch {
+    /* Invalid promotion metadata. */
+  }
+  return null
+}
 export function destination(value: string, platform: string) {
   const u = safeUrl(value)
   if (!u) return null
@@ -42,6 +57,7 @@ export async function locate(
   while (url && !seen.has(url.href) && seen.size <= 5) {
     const direct = destination(url.href, item.platform)
     if (direct) return direct
+    if (item.platform === '唯品会' && url.hostname === 't.vip.com') return vipRedirect(url)
     if (
       extractTaobao &&
       url.hostname === 's.click.taobao.com' &&
@@ -80,7 +96,14 @@ export async function locate(
       html.match(
         /(?:\bhrl|(?:window\.|top\.|self\.)?location(?:\.href)?)\s*=\s*['"](https:\/\/[^'"\s]+)['"]/,
       )?.[1] ?? html.match(/https:\/\/mobile\.yangkeduo\.com\/duo_coupon_landing\.html\?[^'"\s<]+/)?.[0]
-    url = jump ? safeUrl(jump.replaceAll('&amp;', '&')) : undefined
+    const vip =
+      item.platform === '唯品会' && url.hostname === 'guangdiu.com'
+        ? html.match(
+            /\bvar\s+([\w$]+)\s*=\s*['"](https:\/\/t\.vip\.com\/redirect\.php\?[^'"\s<>]+)['"]\s*;\s*window\.location\.href\s*=\s*\1\s*;/,
+          )?.[2]
+        : undefined
+    const target = jump ?? vip
+    url = target ? safeUrl(target.replaceAll('&amp;', '&')) : undefined
   }
   return null
 }

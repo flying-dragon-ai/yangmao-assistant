@@ -15,6 +15,8 @@ import { audit, sameProduct } from '../src/check.ts'
 import { destination, locate } from './resolve.ts'
 import { jdSku, jdUnion } from './jd-union.ts'
 import { pddGoodsSign, pddPromotions } from './pdd-promotions.ts'
+import { vipUnion } from './vip-union.ts'
+import { vipIds } from '../src/vip-link.ts'
 import { articleId, importArticle } from './article.ts'
 import { taobaoIdentity, taobaoLocator, taobaoSessions } from './taobao-open.ts'
 import { purchases } from './purchase.ts'
@@ -35,6 +37,7 @@ export function createApp(
     openAccount?: typeof openProfile
     purchaseClock?: () => number
     taobaoRequest?: typeof fetch
+    vipRequest?: typeof fetch
   } = {},
 ) {
   const app = Fastify({ bodyLimit: 16384, logger: false })
@@ -119,6 +122,9 @@ export function createApp(
   const pddClient = process.env.YANGMAO_PDD_CLIENT_ID
   const pddSecret = process.env.YANGMAO_PDD_CLIENT_SECRET
   const pddPid = process.env.YANGMAO_PDD_PID
+  const vipKey = process.env.YANGMAO_VIP_APP_KEY
+  const vipSecret = process.env.YANGMAO_VIP_APP_SECRET
+  const vip = vipUnion(vipKey && vipSecret ? { key: vipKey, secret: vipSecret } : null, options.vipRequest)
   const pddQuery =
     pddClient && pddSecret && pddPid
       ? pddPromotions({ client: pddClient, secret: pddSecret, pid: pddPid })
@@ -131,7 +137,7 @@ export function createApp(
       ...state,
       accounts: state.accounts.map((a) => ({ ...a, identityAvailable: identityAvailable(a) })),
       ...jobs.summary(),
-      channels: { jdUnion: union.enabled, pdd: !!pddQuery },
+      channels: { jdUnion: union.enabled, pdd: !!pddQuery, vip: vip.enabled },
     }
   })
   app.post('/api/jd-union/:id', async (req, reply) => {
@@ -144,6 +150,19 @@ export function createApp(
       return reply.code(400).send({ error: '请先关注并绑定京东商品链接' })
     try {
       return await union.lookup(sku)
+    } catch (e) {
+      return reply.code(503).send({ error: (e as Error).message })
+    }
+  })
+  app.post('/api/vip-union/:id', async (req, reply) => {
+    if (!vip.enabled) return reply.code(503).send({ error: '唯品会联盟未配置' })
+    const { id } = z.object({ id: z.string().regex(offerIdPattern) }).parse(req.params)
+    const watch = store.state().tracking.find((t) => t.id === id)
+    const product = watch?.product ? vipIds(new URL(watch.product)) : null
+    if (!product || store.get(id)?.platform !== '唯品会')
+      return reply.code(400).send({ error: '请先关注并绑定唯品会原商品链接' })
+    try {
+      return await vip.lookup(product)
     } catch (e) {
       return reply.code(503).send({ error: (e as Error).message })
     }

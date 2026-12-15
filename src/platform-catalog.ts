@@ -66,4 +66,9 @@ export const acceptance: Record<
     checkout: '尚未实测',
     monitoring: '按商品和店铺追踪上海公开报价',
   },
+  唯品会: {
+    jump: '可解析部分推广链接，商品页可能要求登录',
+    checkout: '尚未实测',
+    monitoring: '来源报价可追踪，联盟查询等待应用授权',
+  },
 }

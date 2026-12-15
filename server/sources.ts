@@ -3,6 +3,7 @@ import { platformName } from '../src/platform-catalog.ts'
 import { cents, sourcePrefixes, type Item, type Source } from '../src/model.ts'
 import { pullVmall } from './vmall.ts'
 import { pullSuning, suningHome, suningId, suningProduct } from './suning.ts'
+import { vipIds } from '../src/vip-link.ts'
 
 export const urls: Record<Source, string> = {
   什么值得买: 'https://www.smzdm.com/jingxuan/',
@@ -24,6 +25,8 @@ const productHosts: Record<string, string> = {
   'item.vmall.com': '华为商城',
   'product.dangdang.com': '当当',
   'product.suning.com': '苏宁易购',
+  'detail.vip.com': '唯品会',
+  'm.vip.com': '唯品会',
 }
 export function productLink(value: string) {
   try {
@@ -53,6 +56,11 @@ export function productLink(value: string) {
       if (!product) return null
       id = product.id
       vendor = product.vendor
+    } else if (productHosts[host] === '唯品会') {
+      const product = vipIds(u)
+      if (!product) return null
+      id = product.goods
+      vendor = product.brand
     } else if (host === 'mobile.yangkeduo.com') {
       id = u.pathname === '/goods.html' ? queryId('goods_id') : null
     } else if (productHosts[host] === '华为商城') {

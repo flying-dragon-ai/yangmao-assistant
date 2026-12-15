@@ -75,6 +75,7 @@ export const platforms = [
   '华为商城',
   '当当',
   '苏宁易购',
+  '唯品会',
 ] as const
 export type Account = {
   id: string
@@ -102,7 +103,7 @@ export type Entry = {
 }
 export const entryKinds = ['价保', '优惠券', '红包', '返券', '现金返利', '积分'] as const
 export type Feed = {
-  channels?: { jdUnion: boolean; pdd?: boolean }
+  channels?: { jdUnion: boolean; pdd?: boolean; vip?: boolean }
   entries: Entry[]
   alarms: Alarm[]
   accounts: Account[]

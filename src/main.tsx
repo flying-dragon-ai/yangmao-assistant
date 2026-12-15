@@ -575,6 +575,7 @@ function App() {
           accounts={feed?.accounts || []}
           jdPromotionEnabled={feed?.channels?.jdUnion}
           pddPromotionEnabled={feed?.channels?.pdd}
+          vipPromotionEnabled={feed?.channels?.vip}
           watch={watching.get(item.id)}
           close={() => open('')}
           update={update}

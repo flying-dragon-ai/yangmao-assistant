@@ -13,6 +13,7 @@ import {
   isOfficialStore,
 } from './model'
 import { Check } from './ManualCheck'
+import { VipQuote } from './VipQuote'
 import { Button } from './components/ui/button'
 const Trend = lazy(() => import('./Trend'))
 export function Photo({ item }: { item: Item }) {
@@ -59,6 +60,7 @@ export function Detail({
   accounts,
   jdPromotionEnabled,
   pddPromotionEnabled,
+  vipPromotionEnabled,
   item,
   watch,
   close,
@@ -69,6 +71,7 @@ export function Detail({
   accounts: Account[]
   jdPromotionEnabled?: boolean
   pddPromotionEnabled?: boolean
+  vipPromotionEnabled?: boolean
   close: () => void
   update: (op: () => Promise<unknown>, message: string) => Promise<boolean>
 }) {
@@ -201,6 +204,9 @@ export function Detail({
                 {isOfficialStore(item.source) ? '官方商品页' : '查看原文'} <ExternalLink size={14} />
               </a>
             </div>
+            {item.platform === '唯品会' && watch?.product && vipPromotionEnabled && (
+              <VipQuote key={watch.product} id={item.id} />
+            )}
             {item.platform === '京东' && watch?.product && jdPromotionEnabled && (
               <>
                 <Button size="small" variant="outline" disabled={queryingPromotion} onClick={lookupPromotion}>

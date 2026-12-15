@@ -4,6 +4,8 @@ src/filter.ts 将 [smzdmForGo 的 removeByFilterRules](https://github.com/a16678
 
 京东联盟接入用 GitHub CLI 查阅了 [qq15725/jd-sdk 的 SKU 查询](https://github.com/qq15725/jd-sdk/blob/e37274cf21efd3696de9cfb0a7b83cfed0ad1701/src/Union/Open/Goods/Promotiongoodsinfo/Promotiongoodsinfo.php) 和 [irebit/jingdong_union_go 的响应结构](https://github.com/irebit/jingdong_union_go/blob/a6ec579207cbf7a4290e946f35b9b25b0d0b96f9/jd.union.open.goods.promotiongoodsinfo.query.go)。TypeScript 请求与响应校验按接口协议单独实现。
 
+唯品会联盟使用 GitHub CLI 核对了 [smartjsoncom/vip 的商品查询请求](https://github.com/smartjsoncom/vip/blob/ef6b45f837a4d2e6788a027fc8f8268fb8f13e68/src/Requests/Union/ProductInfoRequest.php)、[HMAC 签名规则](https://github.com/smartjsoncom/vip/blob/ef6b45f837a4d2e6788a027fc8f8268fb8f13e68/src/Libs/Signer.php) 和 [skyfile/vopvips-sdk 的请求及结果结构](https://github.com/skyfile/vopvips-sdk/blob/82f89598d1308c3fb6cae00154fba633915c80e9/src/com/vip/adp/api/open/service/UnionGoodsService.php)。本项目用 Node.js 重新实现请求和结果校验，保留 19 位商品编号，拒绝不匹配或冲突的结果。
+
 MIT License
 
 Copyright (c) 2026 ggball

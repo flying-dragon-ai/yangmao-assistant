@@ -34,6 +34,7 @@ pnpm dev
 | `node tests/mi.mjs m25971` | 在已启动的本机版用 Chrome 核对小米商城已收录商品的官方地址和页面标题。可替换为当前的小米条目标识 |
 | `node tests/vmall.mjs` 与 `node tests/dangdang.mjs` | 用已启动的本机版核对当前收录的华为规格或当当图书页面。可指定条目标识 |
 | `BASE_URL=http://127.0.0.1:4978 node tests/suning.mjs` | 对使用独立测试库的实例核对苏宁原商品或登录转向，并测试收藏和公开报价历史 |
+| `BASE_URL=http://127.0.0.1:4981 node tests/vip.mjs` | 在已收录逛丢唯品会优惠的独立测试实例中核对定位原商品、关注和来源报价历史 |
 | `node scripts/cloud-build.mjs` 后 `node tests/cloud-catalog.mjs` | 用独立数据库检查新旧客户端的云端目录兼容，不需要连接 ECS |
 | `node scripts/test-clean.mjs` | 在 .local 的新目录中从缓存安装锁定依赖并重新构建 |
 | `pnpm package:win` | 重新构建并生成 Windows 便携目录、ZIP 和校验文件。构建机还需要 Go 和 Python 3.10+，本机缺少 Node 授权文本时会联网读取同版本文件 |
@@ -46,6 +47,7 @@ pnpm dev
 - 有京东联盟开放平台应用时，可在本机启动进程的环境中设置 `YANGMAO_JD_UNION_KEY` 与 `YANGMAO_JD_UNION_SECRET`。重启后，已绑定京东链接的详情页可按 SKU 查询推广商品名和公开报价。密钥来自本机进程环境。此查询结果只用于商品与公开报价参考。接口授权成功有待获得应用凭证后验证。
 - 淘宝开放平台应用在本机设置 `YANGMAO_TAOBAO_APP_KEY`、`YANGMAO_TAOBAO_APP_SECRET` 后，可为支持的淘宝和天猫推广链接尝试查询原商品编号。需要应用拥有接口权限。当前离线测试已验证响应解析，仍待凭证联调。
 - 多多进宝在本机设置 `YANGMAO_PDD_CLIENT_ID`、`YANGMAO_PDD_CLIENT_SECRET` 和 `YANGMAO_PDD_PID` 后，可从已绑定拼多多商品的关注详情输入官方 `goods_sign` 并查公开推广信息。响应中的最低拼团价供参考，应用授权待实测。
+- 唯品会支持从部分逛丢推广入口定位官方原商品，并通过独立账号打开。商品页可能需要登录。配置拥有 `getByGoodsIds` 权限的本机 `YANGMAO_VIP_APP_KEY` 和 `YANGMAO_VIP_APP_SECRET` 后，已绑定商品的关注详情可手动查询联盟参考价。真实应用授权待联调。联盟价独立显示，现有报价历史和个人到手价记录各自保留。 [唯品会联盟](https://union.vip.com/login)
 - 台账按兑现日期和平台、账号、品类统计。给已在平台券包核对的优惠券登记到期时间后，本机会在到期前一天发送站内消息。
 - 京东账号可直接打开官方券包和价保页面。价保台账可按本机订单别名登记申请，上一笔结果未明时暂停追加。确认平台允许追加后，系统按相对已申请总差额的增量登记。现金到账、返券和积分分别记账。
 - 开抢提醒送达后 15 分钟内可复核本次购买。记录要来自开抢后的结算页并保持在最近 5 分钟内。确认窗口最长 3 分钟，库存由用户核对。确认成功后打开独立账号的原商品页。平台创单和支付仍在商城操作。

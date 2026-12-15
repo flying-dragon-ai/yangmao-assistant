@@ -12,6 +12,7 @@ const official = {
   华为商城: 'https://www.vmall.com/index.html',
   当当: 'https://book.dangdang.com/',
   苏宁易购: 'https://www.suning.com/',
+  唯品会: 'https://www.vip.com/',
 }
 function withoutServiceCredentials() {
   return Object.fromEntries(

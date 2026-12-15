@@ -1,3 +1,5 @@
+import { vipIds } from './vip-link.ts'
+
 export type Breakdown = {
   quantity: number
   subtotal: number
@@ -36,6 +38,8 @@ export function audit(input: Breakdown) {
 function productIdentity(value: string) {
   try {
     const url = new URL(value)
+    const vip = vipIds(url)
+    if (vip) return 'https://detail.vip.com/detail-' + vip.brand + '-' + vip.goods + '.html'
     return [
       url.hostname === 'item.vmall.com' ? 'https://www.vmall.com' : url.origin,
       url.hostname === 'www.mi.com' && /^\/shop\/buy(?:\/detail)?$/.test(url.pathname)
