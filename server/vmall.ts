@@ -50,7 +50,7 @@ export function vmallProductUrl(productId: string, sku: string) {
   )
 }
 
-function picture(base?: string, filename?: string) {
+export function vmallPicture(base?: string, filename?: string) {
   if (
     !base ||
     !filename ||
@@ -107,7 +107,7 @@ export function parseVmallCatalogue(raw: unknown) {
             id,
             title: item.prdName,
             url: vmallProductUrl(item.prdId, item.skuCode),
-            image: picture(item.photoPath, item.photoName),
+            image: vmallPicture(item.photoPath, item.photoName),
             price,
             offer,
           })

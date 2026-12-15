@@ -111,7 +111,12 @@ export const acceptance: Partial<Record<Platform, Partial<Record<Step, Evidence>
       'Chrome 已核对移动电源商品和规格编号',
       'https://www.vmall.com/product/comdetail/index.html?prdId=10086876262582&sbomCode=3102010033901',
     ),
-    monitoring: evidence('实测可用', '华为商城公开目录', '按商品和规格保存公开报价历史'),
+    monitoring: evidence(
+      '实测可用',
+      '华为商城商品详情',
+      '可按原商品与规格编号回查详情标价并保存历史',
+      'https://www.vmall.com/product/comdetail/index.html?prdId=10086876262582&sbomCode=3102010033902',
+    ),
   },
   当当: {
     discovery: evidence('实测可用', '当当图书频道', '实测读取频道报价', 'https://book.dangdang.com/'),

@@ -66,6 +66,7 @@ export function Detail({
   update: (op: () => Promise<unknown>, message: string) => Promise<boolean>
 }) {
   const ticket = item.source === '猫眼'
+  const vmall = item.source === '华为商城'
   const [points, setPoints] = useState<Point[]>([])
   const [target, setTarget] = useState(watch?.target ? yuan(watch.target) : '')
   const [product, setProduct] = useState(watch?.product || '')
@@ -373,11 +374,13 @@ export function Detail({
                   ? '关注后记录同一演出的公开报价变化。场次和票档需在猫眼选择。'
                   : item.source === '苏宁易购'
                     ? '关注后定时复查同一商品和店铺的上海公开报价。'
-                    : '关注后定时复查来源报价。'}
+                    : vmall
+                      ? '同规格商城标价可从详情页回查。'
+                      : '关注后定时复查来源报价。'}
                 {!ticket &&
                   '绑定原商品后，可用独立账号打开商品并记录结算复核。达标提醒使用同一购买条件下的新复核记录。'}
               </p>
-              {watch && (!isOfficialStore(item.source) || item.source === '苏宁易购' || ticket) && (
+              {watch && (!isOfficialStore(item.source) || item.source === '苏宁易购' || ticket || vmall) && (
                 <Button
                   size="small"
                   variant="outline"
@@ -390,7 +393,9 @@ export function Detail({
                     ? '回查演出公开报价'
                     : item.source === '苏宁易购'
                       ? '回查上海公开报价'
-                      : '回查原文报价'}
+                      : vmall
+                        ? '回查同规格商城标价'
+                        : '回查原文报价'}
                 </Button>
               )}
               {issue && <p className="error">{issue}</p>}

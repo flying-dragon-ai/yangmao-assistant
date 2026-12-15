@@ -16,7 +16,7 @@ const official = {
   得物: 'https://www.dewu.com/',
   抖音商城: 'https://www.douyin.com/',
 }
-function withoutServiceCredentials() {
+export function withoutServiceCredentials() {
   return Object.fromEntries(
     Object.entries(process.env).filter(([key]) => !key.toUpperCase().startsWith('YANGMAO_')),
   )

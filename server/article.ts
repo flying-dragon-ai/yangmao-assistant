@@ -13,6 +13,8 @@ import {
 import type { Store } from './store.ts'
 import { recheckSuning } from './suning.ts'
 import { recheckMaoyan } from './maoyan.ts'
+import { readVmallDetail } from './vmall-detail.ts'
+import { browserPath } from './windows.ts'
 
 export function articleUrl(id: string) {
   if (/^g\d{1,26}$/.test(id)) return 'https://guangdiu.com/detail.php?id=' + id.slice(1)
@@ -133,11 +135,17 @@ async function fetchArticle(id: string) {
 export async function readArticle(item: Item) {
   if (item.source === '苏宁易购') return recheckSuning(item)
   if (item.source === '猫眼') return recheckMaoyan(item)
+  if (item.source === '华为商城') {
+    if (!item.offer.startsWith('商城标价')) throw Error('来源此前为起价或预估价，保留上次报价')
+    return { ...item, ...(await readVmallDetail(item.id)) }
+  }
   return parseArticle(item, await fetchArticle(item.id))
 }
 export async function importArticle(id: string, existing?: Item) {
   if (existing?.source === '苏宁易购') return recheckSuning(existing)
   if (existing?.source === '猫眼') return recheckMaoyan(existing)
+  if (existing?.source === '华为商城' && browserPath()) return readArticle(existing)
+  if (!existing && /^h\d{4,22}-\d{4,22}$/.test(id) && browserPath()) return readVmallDetail(id)
   const official = sources.find(
     (source) => isOfficialStore(source) && sourcePrefixes[source] === id[0] && offerIdPattern.test(id),
   )
@@ -166,7 +174,7 @@ export function reviews(store: Store, read = readArticle) {
     if (prior && Date.now() - prior < minutes * 60000) return Promise.resolve(false)
     const started = Date.now()
     const item = store.get(id)
-    if (isOfficialStore(item.source) && item.source !== '苏宁易购' && item.source !== '猫眼')
+    if (isOfficialStore(item.source) && !['苏宁易购', '猫眼', '华为商城'].includes(item.source))
       return Promise.resolve(false)
     const result = read(item)
       .then((updated) => {
@@ -179,7 +187,9 @@ export function reviews(store: Store, read = readArticle) {
             ? '已回查演出公开报价'
             : item.source === '苏宁易购'
               ? '已回查上海公开报价'
-              : '已回查原文报价',
+              : item.source === '华为商城'
+                ? '已回查同规格商城标价'
+                : '已回查原文报价',
         )
         failed.delete(id)
         return true

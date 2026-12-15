@@ -13,6 +13,7 @@ import { sql, type SQL } from 'drizzle-orm'
 import { SQLiteSyncDialect } from 'drizzle-orm/sqlite-core'
 import {
   yuan,
+  offerPriceLabel,
   type Item,
   type Source,
   type Tracking,
@@ -180,6 +181,7 @@ export function openStore(
             previous &&
             previous.price > x.price &&
             config.priceHints &&
+            (x.source !== '华为商城' || offerPriceLabel(x) === offerPriceLabel(previous)) &&
             rows(sql`SELECT id FROM tracking WHERE id=${x.id}`).length
           ) {
             notify(
@@ -476,7 +478,10 @@ export function openStore(
     missing: (since: number) =>
       rows<{ id: string }>(
         sql`SELECT t.id FROM tracking t JOIN items i ON i.id=t.id LEFT JOIN reviews r ON t.id=r.id
-          WHERE i.checked<${since} AND i.source NOT IN ('小米商城','华为商城','当当') ORDER BY r.time,t.created LIMIT 6`,
+          WHERE i.checked<${since}
+            AND i.source NOT IN ('小米商城','当当')
+            AND (i.source!='华为商城' OR i.offer LIKE '商城标价%')
+          ORDER BY r.time,t.created LIMIT 6`,
       ),
     reviewed: (id: string, time: number, note: string) =>
       tx(() => {

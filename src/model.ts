@@ -40,7 +40,7 @@ export type Item = {
   checked: number
   firstSeen: number
 }
-export function offerPriceLabel(item: Item) {
+export function offerPriceLabel(item: Pick<Item, 'source' | 'offer'>) {
   if (item.source === '当当') return '图书频道报价'
   if (item.source === '苏宁易购') return '上海公开报价'
   if (item.source === '猫眼') return item.offer.startsWith('演出公开起价') ? '演出公开起价' : '演出公开价'
