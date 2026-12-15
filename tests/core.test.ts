@@ -9,6 +9,8 @@ const g =
   '<div class="gooditem"><a class="goodname" href="detail.php?id=7291">测试纸巾<span class="emphricepart">1.02元</span></a><a class="rightmallname">京东</a></div>'
 const z =
   '<article class="feed-horizontal-deal-card"><h3><a href="/p/7291/">华为 手机</a></h3><div class="feed-deal-price__main">¥<span>123.</span>09</div><a class="feed-horizontal-deal-card__buy" href="javascript:alert(1)"></a></article>'
+const mi =
+  '<a href="https://www.mi.com/shop/buy?product_id=12345&utm_campaign=sample"><img data-src="https://cdn.cnbj1.fds.api.mi-img.com/mi-mall/a.png"><div class="title">小米手机</div><p class="price">5499元起 <del>5999元</del></p></a>'
 describe('抓取与金额', () => {
   it('按来源计算独立商品标识并过滤不可用跳转', () => {
     const [a] = extract('逛丢', g + g),
@@ -41,6 +43,20 @@ describe('抓取与金额', () => {
   ])('拒绝无效原商品 %s', (url) => expect(productLink(url)).toBeNull())
   it('保留合法商品链接', () =>
     expect(productLink('https://item.jd.com/100012043978.html')?.platform).toBe('京东'))
+  it('小米商城保留起价、过滤非本平台链接并按公开商品编号去重', () => {
+    const result = extract('小米商城', mi + mi + mi.replace('www.mi.com', 'www.mi.com.example.org'))
+    expect(result).toHaveLength(1)
+    expect(result[0]).toMatchObject({
+      id: 'm12345',
+      title: '小米手机',
+      price: 549900,
+      url: 'https://www.mi.com/shop/buy?product_id=12345',
+      buy: null,
+    })
+    expect(result[0].offer).toContain('商城起价 5499元起')
+    expect(productLink('https://www.mi.com/shop/buy?product_id=12345&product_id=45678')).toBeNull()
+    expect(productLink('https://www.mi.com/item.htm?id=12345')).toBeNull()
+  })
 })
 it('并发刷新只运行一次，来源独立，历史、目标和提醒互相隔离', async () => {
   let calls = 0
@@ -48,14 +64,14 @@ it('并发刷新只运行一次，来源独立，历史、目标和提醒互相�
     fetcher: async (s) => {
       calls++
       if (s === '什么值得买') throw Error('离线')
-      return extract(s, g)
+      return extract(s, s === '小米商城' ? mi : g)
     },
   })
   try {
     const [r] = await Promise.all([jobs.refresh(), jobs.refresh()])
-    expect(calls).toBe(2)
+    expect(calls).toBe(3)
     expect(r.filter((x) => x.error)).toHaveLength(1)
-    const item = store.state().items[0]
+    const item = store.state().items.find((value) => value.source === '逛丢')!
     store.save(item.id, 900, null)
     store.record('逛丢', [{ ...item, price: 50 }], Date.now() + 1000)
     expect(store.history(item.id)).toHaveLength(2)

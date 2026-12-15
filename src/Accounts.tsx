@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { UserRound, ExternalLink, Plus } from 'lucide-react'
 import { Button } from './components/ui/button'
-import { api } from './api'
+import { api, stamp } from './api'
 import { platforms, type Feed } from './model'
 import type { Update } from './Settings'
 export function Accounts({ feed, update }: { feed: Feed; update: Update }) {
   const [platform, shop] = useState<string>('京东')
   const [name, edit] = useState('')
   const [group, groupBy] = useState('')
+  const [checking, setChecking] = useState('')
   return (
     <div className="panels">
       <section className="panel">
@@ -55,9 +56,7 @@ export function Accounts({ feed, update }: { feed: Feed; update: Update }) {
       </section>
       <section className="panel">
         <h2>账号列表 · {feed.accounts.length}</h2>
-        <p>
-          打开平台后请自行登录。身份自动复核尚未接入，账号不会执行写操作。移除前请在浏览器退出登录，移除仅删除账号登记。
-        </p>
+        <p>打开平台后请自行登录。淘宝和天猫可用已配置的开放平台授权核对账号。移除前请在浏览器退出登录。</p>
         {!feed.accounts.length && (
           <div className="empty">
             <UserRound size={32} />
@@ -72,6 +71,29 @@ export function Accounts({ feed, update }: { feed: Feed; update: Update }) {
             <p>
               {a.group || '未分组'} · {a.paused ? '已暂停' : '登录状态未核实'}
             </p>
+            {a.identityAvailable && a.identity && (
+              <p>
+                {
+                  { verified: '授权账号匹配', mismatch: '授权账号不匹配', unavailable: '授权身份未取得' }[
+                    a.identity.state
+                  ]
+                }{' '}
+                · {stamp(a.identity.checked)}
+              </p>
+            )}
+            {(a.platform === '淘宝' || a.platform === '天猫') && (
+              <details className="mb-2">
+                <summary className="cursor-pointer">开放平台配置</summary>
+                <p>
+                  本机账号编号 <code className="break-all">{a.id}</code>
+                </p>
+                <p>
+                  {a.identityAvailable
+                    ? '可以核对该账号的开放平台授权。'
+                    : '需要在本机启动环境中配置该账号的应用授权。'}
+                </p>
+              </details>
+            )}
             <div className="flex gap-1 flex-wrap">
               <Button
                 variant="outline"
@@ -84,6 +106,53 @@ export function Accounts({ feed, update }: { feed: Feed; update: Update }) {
                 <ExternalLink size={14} />
                 打开平台
               </Button>
+              {a.platform === '京东' && (
+                <>
+                  <Button
+                    variant="outline"
+                    size="small"
+                    disabled={a.paused}
+                    onClick={() =>
+                      update(
+                        () => api('accounts/' + a.id + '/open', 'POST', { service: 'coupon-wallet' }),
+                        '已请求打开京东券包',
+                      )
+                    }
+                  >
+                    打开京东券包
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="small"
+                    disabled={a.paused}
+                    onClick={() =>
+                      update(
+                        () => api('accounts/' + a.id + '/open', 'POST', { service: 'price-protection' }),
+                        '已请求打开京东价保',
+                      )
+                    }
+                  >
+                    打开京东价保
+                  </Button>
+                </>
+              )}
+              {a.identityAvailable && (
+                <Button
+                  variant="outline"
+                  size="small"
+                  disabled={a.paused || checking === a.id}
+                  onClick={async () => {
+                    setChecking(a.id)
+                    try {
+                      await update(() => api('accounts/' + a.id + '/verify', 'POST'), '已读取授权核对结果')
+                    } finally {
+                      setChecking('')
+                    }
+                  }}
+                >
+                  {checking === a.id ? '核对中…' : '核对授权账号'}
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 size="small"

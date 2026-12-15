@@ -8,6 +8,12 @@ const official = {
   淘宝: 'https://www.taobao.com/',
   天猫: 'https://www.tmall.com/',
   拼多多: 'https://mobile.yangkeduo.com/',
+  小米商城: 'https://www.mi.com/shop',
+}
+function withoutServiceCredentials() {
+  return Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !key.toUpperCase().startsWith('YANGMAO_')),
+  )
 }
 export function browserPath() {
   for (const root of [process.env.LOCALAPPDATA, process.env.ProgramFiles, process.env['ProgramFiles(x86)']]) {
@@ -33,7 +39,7 @@ export async function openProfile(account: Account, root: string, product?: stri
         '--new-window',
         product ?? official[account.platform],
       ],
-      { stdio: 'ignore', detached: true },
+      { stdio: 'ignore', detached: true, env: withoutServiceCredentials() },
     )
     child.once('error', fail)
     child.once('spawn', () => {
@@ -60,7 +66,7 @@ export async function notifyWindows(count: number) {
     execFile(
       ps,
       ['-NoProfile', '-NonInteractive', '-Command', script],
-      { windowsHide: true, timeout: 8000 },
+      { windowsHide: true, timeout: 8000, env: withoutServiceCredentials() },
       (err) => (err ? fail(err) : done()),
     )
   })

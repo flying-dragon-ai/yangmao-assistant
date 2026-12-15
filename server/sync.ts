@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { sources, categories } from '../src/model.ts'
+import { sources, categories, sourcePrefixes, offerIdPattern } from '../src/model.ts'
 import type { Store } from './store.ts'
 
 const link = z
@@ -13,7 +13,7 @@ const link = z
         !u.port &&
         !u.username &&
         !u.password &&
-        /(^|\.)(jd\.com|taobao\.com|tmall\.com|smzdm\.com|guangdiu\.com|vip\.com|yangkeduo\.com|pinduoduo\.com|suning\.com|jd\.hk|tb\.cn|alicdn\.com|zdmimg\.com|360buyimg\.com)$/.test(
+        /(^|\.)(jd\.com|taobao\.com|tmall\.com|smzdm\.com|guangdiu\.com|vip\.com|yangkeduo\.com|pinduoduo\.com|suning\.com|jd\.hk|tb\.cn|alicdn\.com|zdmimg\.com|360buyimg\.com|mi\.com|mi-img\.com|mifile\.cn)$/.test(
           u.hostname,
         )
       )
@@ -34,7 +34,7 @@ const page = z.object({
         items: z
           .array(
             z.object({
-              id: z.string().regex(/^[gz]\d{1,26}$/),
+              id: z.string().regex(offerIdPattern),
               source,
               title: z.string().max(160),
               platform: z.string().max(20),
@@ -70,9 +70,7 @@ export function synchronizer(store: Store) {
         if (
           batch.seq <= store.sync().cursor ||
           batch.created > Date.now() + 300000 ||
-          batch.items.some(
-            (x) => x.source !== batch.source || x.id[0] !== (batch.source === '逛丢' ? 'g' : 'z'),
-          )
+          batch.items.some((x) => x.source !== batch.source || x.id[0] !== sourcePrefixes[batch.source])
         )
           throw Error('拒绝无效采集批次')
         store.record(batch.source, batch.items, batch.created, null, batch.seq)

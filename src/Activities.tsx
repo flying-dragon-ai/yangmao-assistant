@@ -7,6 +7,8 @@ import { platformBatches } from './platform-catalog'
 import { dateInChina, dateStart, reportRange, savingsTotals, type ReportPeriod } from './savings'
 import type { Update } from './Settings'
 import { Photo } from './Detail'
+import { PurchaseReview } from './PurchaseReview'
+import { ProtectionCases } from './ProtectionCases'
 type Props = { feed: Feed; update: Update; open: (id: string) => void }
 export function Offers({ feed, open }: { feed: Feed; open: (id: string) => void }) {
   const deals = feed.items.filter((i) =>
@@ -41,6 +43,7 @@ export function Offers({ feed, open }: { feed: Feed; open: (id: string) => void 
   )
 }
 export function Alarms({ feed, update, open }: Props) {
+  const [reviewing, setReviewing] = useState('')
   return (
     <div className="panel">
       <h2>开抢提醒</h2>
@@ -61,6 +64,16 @@ export function Alarms({ feed, update, open }: Props) {
             <Button variant="outline" size="small" onClick={() => open(a.deal)}>
               商品详情
             </Button>
+            {a.state === 'sent' && (
+              <Button
+                variant="outline"
+                size="small"
+                aria-expanded={reviewing === a.deal}
+                onClick={() => setReviewing(reviewing === a.deal ? '' : a.deal)}
+              >
+                {reviewing === a.deal ? '收起复核' : '核对本次购买'}
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="small"
@@ -68,6 +81,9 @@ export function Alarms({ feed, update, open }: Props) {
             >
               {a.state === 'pending' ? '取消' : '移除'}
             </Button>
+            {reviewing === a.deal && a.state === 'sent' && (
+              <PurchaseReview key={a.deal} deal={a.deal} open={() => open(a.deal)} />
+            )}
           </div>
         </div>
       ))}
@@ -153,9 +169,20 @@ export function Ledger({ feed, update }: Omit<Props, 'open'>) {
   }
   return (
     <div className="panels">
+      <ProtectionCases accounts={feed.accounts} update={update} />
       <section className="panel">
         <h2>手动登记</h2>
         <p>自动价保申请尚未接入。仅记录你已在平台核对的结果，请勿填写完整订单号和个人信息。</p>
+        <p>
+          <a
+            className="underline"
+            href="https://help.jd.com/user/issue/291-4537.html"
+            target="_blank"
+            rel="noreferrer"
+          >
+            京东价格保护规则
+          </a>
+        </p>
         <label>
           权益类型
           <select

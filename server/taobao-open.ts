@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto'
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
 
 const gateway = 'https://eco.taobao.com/router/rest'
@@ -9,21 +9,66 @@ const formatTime = new Intl.DateTimeFormat('sv-SE', {
 })
 type Credentials = { key: string; secret: string }
 type TaobaoMarket = '淘宝' | '天猫'
+const sessionSchema = z.object({
+  session: z.string().trim().min(1).max(4096),
+  expected: z.string().trim().min(1).max(300),
+})
+export function taobaoSessions(input?: string): Record<string, z.infer<typeof sessionSchema>> {
+  if (!input) return {}
+  try {
+    return z.record(z.uuid(), sessionSchema).parse(JSON.parse(input))
+  } catch {
+    return {}
+  }
+}
 
-export function taobaoClickForm(credentials: Credentials, href: string, now = new Date()) {
-  const params = {
+function taobaoForm(
+  credentials: Credentials,
+  method: 'taobao.tbk.item.click.extract' | 'taobao.openuid.get',
+  params: Record<string, string>,
+  now: Date,
+) {
+  const fields = {
     app_key: credentials.key,
     format: 'json',
-    method: 'taobao.tbk.item.click.extract',
+    method,
     timestamp: formatTime.format(now),
     sign_method: 'hmac',
     v: '2.0',
-    click_url: href,
+    ...params,
   }
-  const canonical = Object.keys(params).sort() as Array<keyof typeof params>
+  const canonical = Object.keys(fields).sort() as Array<keyof typeof fields>
   const digest = createHmac('md5', credentials.secret)
-  for (const key of canonical) digest.update(key + params[key])
-  return new URLSearchParams({ ...params, sign: digest.digest('hex').toUpperCase() })
+  for (const key of canonical) digest.update(key + fields[key])
+  return new URLSearchParams({ ...fields, sign: digest.digest('hex').toUpperCase() })
+}
+export function taobaoClickForm(credentials: Credentials, href: string, now = new Date()) {
+  return taobaoForm(credentials, 'taobao.tbk.item.click.extract', { click_url: href }, now)
+}
+async function requestTaobao(request: typeof fetch, form: URLSearchParams) {
+  const response = await request(gateway, {
+    method: 'POST',
+    body: form,
+    redirect: 'error',
+    signal: AbortSignal.timeout(8000),
+  })
+  if (!response.ok) throw Error('淘宝开放平台暂时不可用')
+  return response.json() as Promise<unknown>
+}
+export function taobaoIdentity(credentials: Credentials, request = fetch) {
+  const schema = z.object({ openuid_get_response: z.object({ open_uid: z.string().trim().min(1).max(300) }) })
+  const fingerprint = (value: string) => createHash('sha256').update(value.trim()).digest()
+  return async ({ session, expected }: { session: string; expected: string }) => {
+    const result = await requestTaobao(
+      request,
+      taobaoForm(credentials, 'taobao.openuid.get', { session }, new Date()),
+    )
+    const parsed = schema.safeParse(result)
+    if (!parsed.success) return 'unavailable' as const
+    return timingSafeEqual(fingerprint(parsed.data.openuid_get_response.open_uid), fingerprint(expected))
+      ? ('verified' as const)
+      : ('mismatch' as const)
+  }
 }
 
 const responseSchema = z.object({
@@ -52,13 +97,6 @@ export function taobaoLocator(credentials: Credentials, request = fetch) {
       url.password
     )
       return null
-    const response = await request(gateway, {
-      method: 'POST',
-      body: taobaoClickForm(credentials, href),
-      redirect: 'error',
-      signal: AbortSignal.timeout(8000),
-    })
-    if (!response.ok) throw Error('淘宝开放平台暂时不可用')
-    return parseTaobaoClick(await response.json(), platform)
+    return parseTaobaoClick(await requestTaobao(request, taobaoClickForm(credentials, href)), platform)
   }
 }

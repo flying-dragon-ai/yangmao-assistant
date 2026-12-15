@@ -25,7 +25,7 @@ export function destination(value: string, platform: string) {
   const product = productLink(u.href)
   if (!product || product.platform !== platform) return null
   const out = new URL(u.origin + u.pathname)
-  for (const key of ['id', 'goods_id', 'skuId']) {
+  for (const key of ['id', 'goods_id', 'skuId', 'product_id']) {
     const v = u.searchParams.get(key)
     if (v && /^\d{1,22}$/.test(v)) out.searchParams.set(key, v)
   }

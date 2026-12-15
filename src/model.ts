@@ -1,7 +1,9 @@
 import type { CheckoutCondition } from './check'
 
-export const sources = ['什么值得买', '逛丢'] as const
+export const sources = ['什么值得买', '逛丢', '小米商城'] as const
 export type Source = (typeof sources)[number]
+export const sourcePrefixes: Record<Source, string> = { 什么值得买: 'z', 逛丢: 'g', 小米商城: 'm' }
+export const offerIdPattern = /^[gzm]\d{1,26}$/
 export const categories = [
   '数码家电',
   '日用家居',
@@ -53,14 +55,17 @@ export type Config = {
   priceHints?: boolean
   windows?: boolean
 }
-export const platforms = ['京东', '淘宝', '天猫', '拼多多'] as const
+export const platforms = ['京东', '淘宝', '天猫', '拼多多', '小米商城'] as const
 export type Account = {
   id: string
   platform: (typeof platforms)[number]
   name: string
   group: string
   paused: boolean
+  identity?: AccountIdentity | null
+  identityAvailable?: boolean
 }
+export type AccountIdentity = { state: 'verified' | 'mismatch' | 'unavailable'; checked: number }
 export type Entry = {
   id: number
   platform: string

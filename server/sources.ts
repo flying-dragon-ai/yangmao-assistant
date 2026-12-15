@@ -1,10 +1,11 @@
 import { load } from 'cheerio'
 import { platformName } from '../src/platform-catalog.ts'
-import { cents, type Item, type Source } from '../src/model.ts'
+import { cents, sourcePrefixes, type Item, type Source } from '../src/model.ts'
 
 export const urls: Record<Source, string> = {
   什么值得买: 'https://www.smzdm.com/jingxuan/',
   逛丢: 'https://guangdiu.com/',
+  小米商城: 'https://www.mi.com/shop',
 }
 export type Offer = Omit<Item, 'firstSeen' | 'checked'>
 const productHosts: Record<string, string> = {
@@ -13,6 +14,7 @@ const productHosts: Record<string, string> = {
   'item.taobao.com': '淘宝',
   'detail.tmall.com': '天猫',
   'mobile.yangkeduo.com': '拼多多',
+  'www.mi.com': '小米商城',
 }
 export function productLink(value: string) {
   try {
@@ -26,15 +28,19 @@ export function productLink(value: string) {
     )
       return null
     const host = u.hostname
-    const id = host.endsWith('.jd.com')
-      ? u.pathname.match(/^\/(?:product\/)?(\d+)\.html$/)?.[1]
-      : host === 'mobile.yangkeduo.com' && u.pathname === '/goods.html'
-        ? u.searchParams.get('goods_id')
-        : u.pathname === '/item.htm'
-          ? u.searchParams.get('id')
-          : null
+    const queryId = (name:string)=>u.searchParams.getAll(name).length===1?u.searchParams.get(name):null
+    let id: string | null | undefined
+    if (host === 'www.mi.com') {
+      id = /^\/shop\/buy(?:\/detail)?$/.test(u.pathname) ? queryId('product_id') : null
+    } else if (host.endsWith('.jd.com')) {
+      id = u.pathname.match(/^\/(?:product\/)?(\d+)\.html$/)?.[1]
+    } else if (host === 'mobile.yangkeduo.com') {
+      id = u.pathname === '/goods.html' ? queryId('goods_id') : null
+    } else if (u.pathname === '/item.htm') {
+      id = queryId('id')
+    }
     if (!id || !/^\d{4,22}$/.test(id)) return null
-    return { platform: productHosts[host], url: u.href }
+    return { platform: productHosts[host], url: u.href, id }
   } catch {
     return null
   }
@@ -52,8 +58,8 @@ function link(value: string | undefined, base: string, hosts: RegExp) {
   }
 }
 const targets =
-  /(^|\.)(jd\.com|taobao\.com|tmall\.com|smzdm\.com|guangdiu\.com|vip\.com|yangkeduo\.com|pinduoduo\.com|suning\.com|jd\.hk|tb\.cn)$/
-const pictures = /(^|\.)(zdmimg\.com|guangdiu\.com|360buyimg\.com|alicdn\.com)$/
+  /(^|\.)(jd\.com|taobao\.com|tmall\.com|smzdm\.com|guangdiu\.com|vip\.com|yangkeduo\.com|pinduoduo\.com|suning\.com|jd\.hk|tb\.cn|mi\.com)$/
+const pictures = /(^|\.)(zdmimg\.com|guangdiu\.com|360buyimg\.com|alicdn\.com|mi-img\.com|mifile\.cn)$/
 export const purchaseLink = (value: string | undefined, base: string) => link(value, base, targets)
 export const imageLink = (value: string | undefined, base: string) => link(value, base, pictures)
 export function sourcePrice(label: string) {
@@ -83,7 +89,44 @@ export function category(title: string) {
 function clean(s: string) {
   return s.replace(/\s+/g, ' ').trim()
 }
+function extractMi(html: string): Offer[] {
+  const $ = load(html)
+  const source = '小米商城'
+  const origin = urls[source]
+  const found = new Map<string, Offer>()
+  $('a[href*="product_id"]').each((_, element) => {
+    const link = productLink($(element).attr('href') ?? '')
+    if (!link || link.platform !== '小米商城') return
+    const card = $(element)
+    const title = clean(card.find('.title,.item-title').first().text()).slice(0, 160)
+    const priceBox = card.find('.price,.item-price').first()
+    const original = clean(priceBox.text())
+    const label = clean(priceBox.clone().find('del,s,.price-del').remove().end().text())
+    const price = sourcePrice(label)
+    if (!title || !price) return
+    const id = sourcePrefixes[source] + link.id
+    if (found.has(id)) return
+    const image = card.find('img').first()
+    const url = new URL(link.url)
+    const official = url.origin + url.pathname + '?product_id=' + link.id
+    const quoted = label.includes('起') ? '商城起价 ' + label : '商城标价 ' + label
+    found.set(id, {
+      id,
+      source,
+      title,
+      price,
+      platform: source,
+      category: category(title),
+      url: official,
+      buy: null,
+      offer: (quoted + (original !== label ? ' · 页面价格 ' + original : '')).slice(0, 200),
+      image: imageLink(image.attr('data-src') ?? image.attr('src'), origin),
+    })
+  })
+  return [...found.values()].slice(0, 200)
+}
 export function extract(source: Source, html: string): Offer[] {
+  if (source === '小米商城') return extractMi(html)
   const $ = load(html),
     base = urls[source]
   const sm = source === '什么值得买'
@@ -125,7 +168,7 @@ export function extract(source: Source, html: string): Offer[] {
       card.find('.feed-horizontal-card__summary').attr('title') ||
         card.find('.abstractcontent').first().text(),
     )
-    const id = (sm ? 'z' : 'g') + key
+    const id = sourcePrefixes[source] + key
     found.set(id, {
       id,
       source,

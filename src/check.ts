@@ -38,8 +38,10 @@ function productIdentity(value: string) {
     const url = new URL(value)
     return [
       url.origin,
-      url.pathname,
-      ...['id', 'goods_id', 'skuId'].map((k) => url.searchParams.get(k)),
+      url.hostname === 'www.mi.com' && /^\/shop\/buy(?:\/detail)?$/.test(url.pathname)
+        ? '/shop/buy'
+        : url.pathname,
+      ...['id', 'goods_id', 'skuId', 'product_id'].map((k) => url.searchParams.get(k)),
     ].join('|')
   } catch {
     return null

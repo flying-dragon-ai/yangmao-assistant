@@ -61,7 +61,7 @@ try {
   if (!external) {
     await page.getByPlaceholder('输入金额，单位为元').fill('83.20')
     await page
-      .getByPlaceholder('粘贴京东、淘宝、天猫或拼多多商品链接')
+      .getByPlaceholder('粘贴京东、淘宝、天猫、拼多多或小米商城商品链接')
       .fill('https://item.jd.com/100000123.html')
     await byRole('加入我的关注').click()
     await page.getByRole('dialog').waitFor({ state: 'hidden' })
@@ -105,6 +105,24 @@ try {
     assert.ok(await byRole('打开平台').isDisabled())
     await byRole('恢复').click()
     await byRole('暂停').waitFor()
+    await nav(3)
+    await page.getByText('京东逐单价保', { exact: true }).click()
+    await page.getByLabel('京东账号', { exact: true }).selectOption({ label: '本地回归' })
+    await page.getByLabel('本机订单别名').fill('价保复测训练鞋')
+    await page.getByLabel('原订单应付金额（元）').fill('199')
+    const deadline = new Date(Date.now() + 2 * 86400000)
+    await page
+      .getByLabel('平台价保截止时间')
+      .fill(new Date(deadline.getTime() - deadline.getTimezoneOffset() * 60000).toISOString().slice(0, 16))
+    await byRole('登记价保订单').click()
+    await page.getByLabel(/按原订单金额计算的总差额/).fill('30')
+    await page.getByLabel('已在京东提交这次差价申请，等待核对平台结果').check()
+    await byRole('登记本次申请').click()
+    await page.getByText('上一笔结果待核对。核对完成后才能登记下一笔。', { exact: true }).waitFor()
+    await page.getByLabel('实际收到（元）').fill('18')
+    await page.getByLabel('已核对平台处理结果，此次到账尚未另记台账').check()
+    await byRole('保存处理结果').click()
+    await page.getByText(/价保已到账 ¥36/).waitFor()
     await nav(1)
     await cards.first().locator('.detailButton').click()
     await page.getByRole('dialog').locator('summary').click()
@@ -165,10 +183,50 @@ try {
     await page.getByText('通知测试', { exact: true }).waitFor()
     await byRole('全部已读').click()
     await page.getByText('已全部标为已读').click()
+    const purchase = await fetch(base + '/api/feed').then((r) => r.json())
+    const watch = purchase.tracking[0]
+    const account = purchase.accounts.find((a) => a.name === '本地回归')
+    const post = async (path, body) =>
+      fetch(base + '/api/' + path, {
+        method: 'POST',
+        headers: {
+          'X-Yangmao': 'local',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      })
+    assert.ok((await post('alarms', { deal: watch.id, due: Date.now() + 700 })).ok)
+    await wait(1300)
+    const checkout = await post('checks', {
+      deal: watch.id,
+      account: account.id,
+      product: watch.product,
+      shop: '测试店铺',
+      variant: '测试规格',
+      region: '上海',
+      quantity: 1,
+      subtotal: 19900,
+      discount: 13000,
+      freight: 800,
+      extra: 0,
+      due: 7700,
+      checkoutObserved: Date.now(),
+    })
+    assert.ok(checkout.ok)
+    await page.reload()
+    await nav(4)
+    await byRole('核对本次购买').click()
+    await page.getByText('含运费应付', { exact: true }).waitFor()
+    assert.ok(await byRole('准备确认').isDisabled())
+    await page.getByLabel('已用此账号确认该规格有库存').check()
+    await byRole('准备确认').click()
+    await byRole('确认并打开原商品').waitFor()
+    await byRole('取消本次复核').click()
+    await page.getByText('此次复核已取消', { exact: true }).waitFor()
     await page.locator('nav button').nth(0).click()
     const offers = await fetch(base + '/api/feed').then((r) => r.json())
     const first = offers.items
-      .filter((i) => !offers.tracking.some((t) => t.id === i.id))
+      .filter((i) => i.source !== '小米商城' && !offers.tracking.some((t) => t.id === i.id))
       .sort((a, b) => b.checked - a.checked)[0]
     await page.getByLabel('搜索优惠').fill(first.url)
     await byRole('读取优惠原文').click()
@@ -184,6 +242,18 @@ try {
     await page.getByLabel('已核对候选为同款、同规格、同成色').check()
     await page.getByText(/用于比价的复核须/).waitFor()
     await nav(0)
+    if (offers.runs.some((r) => r.source === '小米商城' && !r.error)) {
+      await page.getByLabel('平台', { exact: true }).selectOption('小米商城')
+      await cards.first().locator('.detailButton').click()
+      const link = page.getByRole('link', { name: '官方商品页' })
+      await link.waitFor()
+      assert.match(
+        await link.getAttribute('href'),
+        /^https:\/\/www\.mi\.com\/shop\/buy(?:\/detail)?\?product_id=\d+$/,
+      )
+      await byRole('关闭').click()
+      await nav(0)
+    }
   } else await byRole('关闭').click()
   await page.setViewportSize({ width: 390, height: 844 })
   await cards.first().waitFor()

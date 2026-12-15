@@ -30,7 +30,9 @@ export function Price({ item }: { item: Item }) {
         <small>¥</small>
         {yuan(item.price)}
       </strong>
-      <span>来源报价</span>
+      <span>
+        {item.source === '小米商城' ? (item.offer.includes('起价') ? '商城起价' : '商城标价') : '来源报价'}
+      </span>
     </div>
   )
 }
@@ -176,7 +178,7 @@ export function Detail({
                 </a>
               )}
               <a href={item.url} target="_blank" rel="noreferrer">
-                查看原文 <ExternalLink size={14} />
+                {item.source === '小米商城' ? '官方商品页' : '查看原文'} <ExternalLink size={14} />
               </a>
             </div>
             {item.platform === '京东' && watch?.product && jdPromotionEnabled && (
@@ -316,13 +318,13 @@ export function Detail({
                 <input
                   value={product}
                   onChange={(e) => setProduct(e.target.value)}
-                  placeholder="粘贴京东、淘宝、天猫或拼多多商品链接"
+                  placeholder="粘贴京东、淘宝、天猫、拼多多或小米商城商品链接"
                 />
               </label>
               <p className="sub">
                 关注后定时复查原文。绑定原商品后，可用独立账号打开商品并记录结算复核。达标提醒使用同一购买条件下的新复核记录。
               </p>
-              {watch && (
+              {watch && item.source !== '小米商城' && (
                 <Button
                   size="small"
                   variant="outline"

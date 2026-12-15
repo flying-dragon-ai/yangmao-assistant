@@ -46,4 +46,9 @@ export const acceptance: Record<
     checkout: '尚未实测',
     monitoring: '来源报价可追踪',
   },
+  小米商城: {
+    jump: '支持商城公开商品链接',
+    checkout: '尚未实测',
+    monitoring: '商城标价和起价可追踪',
+  },
 }

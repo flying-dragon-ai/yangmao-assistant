@@ -33,6 +33,7 @@ import { Detail, Photo, Price } from './Detail'
 import { Button } from './components/ui/button'
 import { Settings, Inbox as Messages } from './Settings'
 import './style.css'
+const importable = /^https:\/\/(?:www\.)?(?:smzdm|guangdiu|mi)\.com\//i
 
 const nav = [
   ['发现优惠', Compass],
@@ -96,7 +97,7 @@ function Card({
           {note && <p className="trackingNote">{note}</p>}
           <div className="meta">
             <span className="sourceMark" data-source={item.source}>
-              {item.source === '逛丢' ? '逛' : '值'}
+              {{ 逛丢: '逛', 什么值得买: '值', 小米商城: '米' }[item.source]}
             </span>
             {item.source}
             <span className="dot">·</span>
@@ -341,12 +342,7 @@ function App() {
                 query(e.target.value)
               }}
               onKeyDown={(e) => {
-                if (
-                  e.key === 'Enter' &&
-                  !importing &&
-                  /^https:\/\/(www\.)?(smzdm|guangdiu)\.com\//i.test(q.trim())
-                )
-                  void importByUrl()
+                if (e.key === 'Enter' && !importing && importable.test(q.trim())) void importByUrl()
               }}
             />
             <kbd>/</kbd>
@@ -436,7 +432,7 @@ function App() {
                   onChange={order}
                 />
               </div>
-              {page === 0 && /^https:\/\/(www\.)?(smzdm|guangdiu)\.com\//i.test(q.trim()) && (
+              {page === 0 && importable.test(q.trim()) && (
                 <Button
                   className="mb-3"
                   size="small"

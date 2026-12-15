@@ -2,14 +2,16 @@ import Fastify from 'fastify'
 import staticFiles from '@fastify/static'
 import { z } from 'zod'
 import { resolve, dirname } from 'node:path'
-import { categories, entryKinds, platforms } from '../src/model.ts'
+import { categories, entryKinds, offerIdPattern, platforms, type Account } from '../src/model.ts'
 import { platformBatches } from '../src/platform-catalog.ts'
 import { audit } from '../src/check.ts'
 import { destination, locate } from './resolve.ts'
 import { jdSku, jdUnion } from './jd-union.ts'
 import { pddGoodsSign, pddPromotions } from './pdd-promotions.ts'
 import { articleId, importArticle } from './article.ts'
-import { taobaoLocator } from './taobao-open.ts'
+import { taobaoIdentity, taobaoLocator, taobaoSessions } from './taobao-open.ts'
+import { purchases } from './purchase.ts'
+import { protectionOutcome } from '../src/protection.ts'
 import { openProfile, notifyWindows } from './windows.ts'
 import { existsSync } from 'node:fs'
 import { openStore } from './store.ts'
@@ -19,12 +21,21 @@ import { productLink, type pull } from './sources.ts'
 
 export function createApp(
   file: string,
-  options: { dev?: boolean; fetcher?: typeof pull; assets?: string } = {},
+  options: {
+    dev?: boolean
+    fetcher?: typeof pull
+    assets?: string
+    openAccount?: typeof openProfile
+    purchaseClock?: () => number
+    taobaoRequest?: typeof fetch
+  } = {},
 ) {
   const app = Fastify({ bodyLimit: 16384, logger: false })
   const store = openStore(file)
   const sync = synchronizer(store)
   const jobs = scheduler(store, options.fetcher, sync)
+  const openAccount = options.openAccount ?? openProfile
+  const purchase = purchases(store, openAccount, dirname(file), options.purchaseClock)
   let timer: NodeJS.Timeout | undefined
   function arm() {
     clearTimeout(timer)
@@ -82,6 +93,14 @@ export function createApp(
     return reply.code(500).send({ error: '服务处理失败，请检查本地服务日志' })
   })
   app.get('/api/health', async () => ({ ok: true, app: 'yangmao' }))
+  const taobaoKey = process.env.YANGMAO_TAOBAO_APP_KEY
+  const taobaoSecret = process.env.YANGMAO_TAOBAO_APP_SECRET
+  const taobaoCredentials = taobaoKey && taobaoSecret ? { key: taobaoKey, secret: taobaoSecret } : null
+  const taobao = taobaoCredentials ? taobaoLocator(taobaoCredentials, options.taobaoRequest) : undefined
+  const taobaoCheck = taobaoCredentials ? taobaoIdentity(taobaoCredentials, options.taobaoRequest) : undefined
+  const sessions = taobaoSessions(process.env.YANGMAO_TAOBAO_ACCOUNTS)
+  const identityAvailable = (a: Account) =>
+    !!taobaoCheck && (a.platform === '淘宝' || a.platform === '天猫') && Object.hasOwn(sessions, a.id)
   const union = jdUnion(
     process.env.YANGMAO_JD_UNION_KEY && process.env.YANGMAO_JD_UNION_SECRET
       ? {
@@ -99,11 +118,15 @@ export function createApp(
       : undefined
   let pddNext = 0
   let pddBusy = false
-  app.get('/api/feed', async () => ({
-    ...store.state(),
-    ...jobs.summary(),
-    channels: { jdUnion: union.enabled, pdd: !!pddQuery },
-  }))
+  app.get('/api/feed', async () => {
+    const state = store.state()
+    return {
+      ...state,
+      accounts: state.accounts.map((a) => ({ ...a, identityAvailable: identityAvailable(a) })),
+      ...jobs.summary(),
+      channels: { jdUnion: union.enabled, pdd: !!pddQuery },
+    }
+  })
   app.post('/api/jd-union/:id', async (req, reply) => {
     if (!union.enabled) return reply.code(503).send({ error: '京东联盟未配置' })
     const { id } = z.object({ id: z.string().regex(/^[gz]\d+$/) }).parse(req.params)
@@ -146,7 +169,7 @@ export function createApp(
   app.post('/api/articles/import', async (req, reply) => {
     const { url } = z.object({ url: z.string().trim().max(2048) }).parse(req.body)
     const id = articleId(url)
-    if (!id) return reply.code(400).send({ error: '请填写什么值得买或逛丢的 HTTPS 优惠原文地址' })
+    if (!id) return reply.code(400).send({ error: '请填写什么值得买、逛丢或小米商城的 HTTPS 商品链接' })
     const started = Date.now()
     const existing = store.get(id)
     if (existing && started - existing.checked < 60000) return { id }
@@ -169,16 +192,9 @@ export function createApp(
     }
   })
   const recent = new Map<string, number>()
-  const taobao =
-    process.env.YANGMAO_TAOBAO_APP_KEY && process.env.YANGMAO_TAOBAO_APP_SECRET
-      ? taobaoLocator({
-          key: process.env.YANGMAO_TAOBAO_APP_KEY,
-          secret: process.env.YANGMAO_TAOBAO_APP_SECRET,
-        })
-      : undefined
   let locating = false
   app.post('/api/locate/:id', async (req, reply) => {
-    const id = z.object({ id: z.string().regex(/^[gz]\d+$/) }).parse(req.params).id
+    const id = z.object({ id: z.string().regex(offerIdPattern) }).parse(req.params).id
     const item = store.get(id)
     if (!item?.buy) return reply.code(404).send({ error: '这条优惠没有可解析的商城入口' })
     const now = Date.now()
@@ -315,6 +331,42 @@ export function createApp(
     arm()
     return { ok: true }
   })
+  app.get('/api/price-protection', async () => store.protectionCases())
+  app.post('/api/price-protection', async (req, reply) => {
+    const order = z
+      .object({
+        account: z.uuid(),
+        reference: text.max(40),
+        paid: amount,
+        expires: z.number().int().positive(),
+      })
+      .parse(req.body)
+    const account = store.account(order.account)
+    const now = Date.now()
+    if (!account || account.platform !== '京东' || account.paused)
+      return reply.code(400).send({ error: '请选择启用的京东账号' })
+    if (order.expires <= now || order.expires > now + 366 * 86400000)
+      return reply.code(400).send({ error: '请输入平台显示的有效价保截止时间' })
+    if (!store.addProtectionCase(order))
+      return reply.code(409).send({ error: '该账号已有相同的本机订单别名' })
+    return { ok: true }
+  })
+  app.post('/api/price-protection/:id/attempts', async (req, reply) => {
+    const { difference, allowAdditional } = z
+      .object({ difference: amount, allowAdditional: z.boolean(), checked: z.literal(true) })
+      .parse(req.body)
+    const result = store.recordProtectionRequest(numericId(req.params), difference, allowAdditional)
+    return 'error' in result ? reply.code(409).send(result) : result
+  })
+  app.post('/api/price-protection/attempts/:id/result', async (req, reply) => {
+    const { outcome, received } = z
+      .object({ outcome: z.enum(protectionOutcome), received: money, checked: z.literal(true) })
+      .parse(req.body)
+    if ((outcome === '驳回' && received !== 0) || (outcome !== '驳回' && received === 0))
+      return reply.code(400).send({ error: '请选择与实际到账情况一致的结果' })
+    const result = store.settleProtectionRequest(numericId(req.params), outcome, received)
+    return 'error' in result ? reply.code(409).send(result) : result
+  })
   app.post('/api/alarms', async (req, reply) => {
     const { deal, due } = z.object({ deal: z.string(), due: z.number().int().positive() }).parse(req.body)
     if (!store.get(deal) || due <= Date.now() || due > Date.now() + 366 * 86400000)
@@ -326,6 +378,26 @@ export function createApp(
   app.delete('/api/alarms/:deal', async (req) => {
     store.cancelAlarm(z.object({ deal: z.string() }).parse(req.params).deal)
     arm()
+    return { ok: true }
+  })
+  const alarmDeal = (params: unknown) => z.object({ deal: z.string().min(1).max(60) }).parse(params).deal
+  app.get('/api/purchases/:deal', async (req) => purchase.status(alarmDeal(req.params)))
+  app.post('/api/purchases/:deal/prepare', async (req, reply) => {
+    const { receipt } = z
+      .object({ receipt: z.number().positive().int(), stockConfirmed: z.literal(true) })
+      .parse(req.body)
+    const result = purchase.prepare(alarmDeal(req.params), receipt)
+    return 'error' in result ? reply.code(409).send(result) : result
+  })
+  app.post('/api/purchases/:deal/confirm', async (req, reply) => {
+    const { id } = z.object({ id: z.uuid() }).parse(req.body)
+    const result = await purchase.confirm(alarmDeal(req.params), id)
+    return 'error' in result ? reply.code(409).send(result) : result
+  })
+  app.post('/api/purchases/:deal/cancel', async (req, reply) => {
+    const { id } = z.object({ id: z.uuid() }).parse(req.body)
+    if (!purchase.cancel(alarmDeal(req.params), id))
+      return reply.code(409).send({ error: '该确认已处理或已更换' })
     return { ok: true }
   })
   app.post('/api/accounts', async (req, reply) => {
@@ -340,6 +412,24 @@ export function createApp(
     return { ok: true }
   })
   const accountId = (params: unknown) => z.object({ id: z.uuid() }).parse(params).id
+  const checking = new Set<string>()
+  app.post('/api/accounts/:id/verify', async (req, reply) => {
+    const id = accountId(req.params)
+    const account = store.account(id)
+    if (!account || account.paused) return reply.code(409).send({ error: '账号已暂停或已移除' })
+    if (!taobaoCheck || !identityAvailable(account))
+      return reply.code(503).send({ error: '此账号的开放平台授权尚未配置' })
+    if (checking.has(id) || checking.size >= 2) return reply.code(429).send({ error: '正在复核，请稍后重试' })
+    checking.add(id)
+    try {
+      const state = await taobaoCheck(sessions[id]).catch(() => 'unavailable' as const)
+      const result = { state, checked: Date.now() }
+      if (!store.recordIdentity(id, result)) return reply.code(409).send({ error: '账号状态已变化' })
+      return result
+    } finally {
+      checking.delete(id)
+    }
+  })
   app.put('/api/accounts/:id', async (req, reply) => {
     if (!store.pauseAccount(accountId(req.params), z.object({ paused: z.boolean() }).parse(req.body).paused))
       return reply.code(404).send({ error: '账号不存在' })
@@ -353,16 +443,23 @@ export function createApp(
     const id = accountId(req.params)
     const a = store.state().accounts.find((x) => x.id === id)
     if (!a || a.paused) return reply.code(409).send({ error: '账号已暂停或已移除' })
-    const { deal } = z.object({ deal: text.optional() }).parse(req.body ?? {})
+    const { deal, service } = z
+      .object({ deal: text.optional(), service: z.enum(['coupon-wallet', 'price-protection']).optional() })
+      .parse(req.body ?? {})
+    if (service && (deal || a.platform !== '京东'))
+      return reply.code(400).send({ error: '请选择京东账号的独立服务入口' })
     let product: string | undefined
-    if (deal) {
+    if (service) {
+      product =
+        service === 'coupon-wallet' ? 'https://quan.jd.com/user_quan.action' : 'https://pcsitepp-fm.jd.com/'
+    } else if (deal) {
       const watch = store.state().tracking.find((t) => t.id === deal)
       product = watch?.product ? (destination(watch.product, a.platform) ?? undefined) : undefined
       if (!product || store.get(deal)?.platform !== a.platform)
         return reply.code(409).send({ error: '此账号与关注商品不属于同一平台' })
     }
     try {
-      await openProfile(a, dirname(file), product)
+      await openAccount(a, dirname(file), product)
       return { ok: true }
     } catch {
       return reply.code(503).send({ error: '无法启动浏览器，请检查本机 Chrome 或 Edge' })
@@ -401,11 +498,15 @@ export function createApp(
       .parse(req.body)
     const item = store.get(body.id)
     if (!item) return reply.code(404).send({ error: '未找到此条优惠' })
-    const product = body.product ? productLink(body.product) : null
+    const product = body.product
+      ? productLink(body.product)
+      : item.source === '小米商城'
+        ? productLink(item.url)
+        : null
     if (
       body.product &&
       (!product ||
-        (['京东', '淘宝', '天猫', '拼多多'].includes(item.platform) && product.platform !== item.platform))
+        (platforms.some((platform) => platform === item.platform) && product.platform !== item.platform))
     )
       return reply.code(400).send({ error: '请填写同平台的 HTTPS 商品详情链接' })
     store.save(body.id, body.target, product?.url || null)

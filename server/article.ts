@@ -1,7 +1,7 @@
 import { load } from 'cheerio'
 import type { Item } from '../src/model.ts'
 import { platformBatches, platformName } from '../src/platform-catalog.ts'
-import { category, imageLink, purchaseLink, sourcePrice } from './sources.ts'
+import { category, imageLink, purchaseLink, sourcePrice, productLink, pull } from './sources.ts'
 import type { Store } from './store.ts'
 
 export function articleUrl(id: string) {
@@ -21,6 +21,8 @@ export function articleId(value: string) {
       const [id, ...repeated] = url.searchParams.getAll('id')
       return id && !repeated.length && /^\d{1,26}$/.test(id) ? 'g' + id : null
     }
+    const link = productLink(url.href)
+    if (link?.platform === '小米商城') return 'm' + link.id
   } catch {
     /* Invalid URL. */
   }
@@ -123,6 +125,11 @@ export async function readArticle(item: Item) {
   return parseArticle(item, await fetchArticle(item.id))
 }
 export async function importArticle(id: string, existing?: Item) {
+  if (/^m\d{4,22}$/.test(id)) {
+    const item = (await pull('小米商城')).find((row) => row.id === id)
+    if (!item) throw Error('来源当前没有该商品的公开报价')
+    return item
+  }
   const html = await fetchArticle(id)
   return existing ? parseArticle(existing, html) : parseOfferPage(id, html)
 }
@@ -143,6 +150,7 @@ export function reviews(store: Store, read = readArticle) {
     if (prior && Date.now() - prior < minutes * 60000) return Promise.resolve(false)
     const started = Date.now()
     const item = store.get(id)
+    if (item.source === '小米商城') return Promise.resolve(false)
     const result = read(item)
       .then((updated) => {
         if (stopped || !store.watching(id) || store.get(id).checked > started) return false

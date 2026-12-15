@@ -1,6 +1,6 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { createHash, randomUUID } from 'node:crypto'
-import type { Account, Alarm, Entry } from '../src/model.ts'
+import type { Account, AccountIdentity, Alarm, Entry } from '../src/model.ts'
 import {
   checkoutCondition,
   comparable,
@@ -22,6 +22,8 @@ import {
   type Point,
 } from '../src/model.ts'
 import type { Offer } from './sources.ts'
+import type { PurchaseReview } from '../src/purchase.ts'
+import type { ProtectionCase, ProtectionOutcome, ProtectionRequest } from '../src/protection.ts'
 
 const dialect = new SQLiteSyncDialect()
 export function openStore(path: string) {
@@ -40,8 +42,25 @@ export function openStore(path: string) {
  CREATE TABLE IF NOT EXISTS config(id INTEGER PRIMARY KEY CHECK(id=1),value TEXT);
  CREATE TABLE IF NOT EXISTS sync(id INTEGER PRIMARY KEY CHECK(id=1),cursor INTEGER,updated INTEGER);
  CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, platform TEXT, name TEXT, bucket TEXT, paused INTEGER, UNIQUE(platform,name));
+ CREATE TABLE IF NOT EXISTS account_identity(
+   account TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, state TEXT NOT NULL, checked INTEGER NOT NULL
+ );
  CREATE TABLE IF NOT EXISTS alarms(deal TEXT PRIMARY KEY REFERENCES items,due INTEGER NOT NULL,state TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS purchase_reviews(
+   deal TEXT PRIMARY KEY REFERENCES alarms(deal) ON DELETE CASCADE, id TEXT NOT NULL UNIQUE,
+   dueAt INTEGER NOT NULL, expires INTEGER NOT NULL, offer TEXT NOT NULL, status TEXT NOT NULL
+ );
  CREATE TABLE IF NOT EXISTS entries(id INTEGER PRIMARY KEY AUTOINCREMENT,platform TEXT,label TEXT,kind TEXT,requested INTEGER,settled INTEGER,time INTEGER,UNIQUE(platform,kind,label));
+ CREATE TABLE IF NOT EXISTS protection_cases (
+   id INTEGER PRIMARY KEY, account TEXT NOT NULL, reference TEXT NOT NULL,
+   paid INTEGER NOT NULL, expires INTEGER NOT NULL, UNIQUE(account, reference)
+ );
+ CREATE TABLE IF NOT EXISTS protection_requests (
+   id INTEGER PRIMARY KEY, caseId INTEGER NOT NULL REFERENCES protection_cases(id), difference INTEGER NOT NULL,
+   requested INTEGER NOT NULL, recorded INTEGER NOT NULL, outcome TEXT, credited INTEGER, decided INTEGER
+ );
+ CREATE INDEX IF NOT EXISTS protection_case_timeline ON protection_requests(caseId, id DESC);
+ CREATE UNIQUE INDEX IF NOT EXISTS protection_one_pending ON protection_requests(caseId) WHERE outcome IS NULL;
  CREATE INDEX IF NOT EXISTS checked ON items(checked DESC);
  CREATE INDEX IF NOT EXISTS activity_time ON activity(time DESC);
  PRAGMA user_version=1;`)
@@ -84,6 +103,10 @@ export function openStore(path: string) {
     }
   }
   const get = (id: string) => rows<Item>(sql`select * from items where id=${id}`)[0]
+  type CaseRow = Omit<ProtectionCase, 'attempts'>
+  const protectionCase = (id: number) => rows<CaseRow>(sql`SELECT * FROM protection_cases WHERE id=${id}`)[0]
+  const caseAttempts = (id: number) =>
+    rows<ProtectionRequest>(sql`SELECT * FROM protection_requests WHERE caseId=${id} ORDER BY id DESC`)
   type CheckoutWatch = { scope: string; target: number; lastObserved: number; low: number | null }
   const checkoutWatch = (id: string) =>
     rows<CheckoutWatch>(sql`SELECT * FROM checkout_watches WHERE deal=${id}`)[0]
@@ -169,9 +192,14 @@ export function openStore(path: string) {
         sql`SELECT e.*, c.expires FROM entries e LEFT JOIN coupon_expiry c ON c.entry=e.id ORDER BY e.time DESC`,
       ),
       alarms: rows<Alarm>(sql`SELECT * FROM alarms ORDER BY due`),
-      accounts: rows<Account>(
-        sql`SELECT id,platform,name,bucket as "group",paused FROM accounts ORDER BY bucket,platform,name`,
-      ).map((a) => ({ ...a, paused: !!a.paused })),
+      accounts: rows<Account & { checked: number | null; state: AccountIdentity['state'] | null }>(
+        sql`SELECT a.id,a.platform,a.name,a.bucket as "group",a.paused,i.checked,i.state
+          FROM accounts a LEFT JOIN account_identity i ON i.account=a.id ORDER BY a.bucket,a.platform,a.name`,
+      ).map(({ checked, state, ...a }) => ({
+        ...a,
+        paused: !!a.paused,
+        identity: checked !== null && state ? { checked, state } : null,
+      })),
       items: rows<Item>(
         sql`SELECT * FROM items WHERE id IN (SELECT id FROM items ORDER BY checked DESC LIMIT 300) OR id IN (SELECT id FROM tracking) OR id IN (SELECT deal FROM notices WHERE deal IS NOT NULL ORDER BY id DESC LIMIT 100) OR id IN (SELECT deal FROM alarms) ORDER BY checked DESC, rowid`,
       ),
@@ -197,6 +225,56 @@ export function openStore(path: string) {
     expires INTEGER NOT NULL, notified INTEGER NOT NULL DEFAULT 0
   );`)
   return {
+    protectionCases: () =>
+      rows<CaseRow>(sql`SELECT * FROM protection_cases ORDER BY id DESC`).map((row) => ({
+        ...row,
+        attempts: caseAttempts(row.id),
+      })),
+    addProtectionCase: (data: Omit<CaseRow, 'id'>) =>
+      execute(sql`
+      INSERT OR IGNORE INTO protection_cases(account,reference,paid,expires)
+      VALUES(${data.account},${data.reference},${data.paid},${data.expires})`).changes,
+    recordProtectionRequest: (id: number, difference: number, allowAdditional: boolean) =>
+      tx(() => {
+        const order = protectionCase(id)
+        const now = Date.now()
+        if (!order || order.expires <= now) return { error: '价保范围已到期或登记不存在' }
+        if (
+          !rows(sql`SELECT id FROM accounts WHERE id=${order.account} AND paused=0 AND platform='京东'`)
+            .length
+        )
+          return { error: '此订单的京东账号已暂停或移除' }
+        if (difference > order.paid) return { error: '总差额不能超过原订单应付金额' }
+        const previous = caseAttempts(id)
+        if (previous.some((item) => item.outcome === null))
+          return { error: '上一笔申请结果待核对，当前订单已冻结' }
+        if (previous.length && !allowAdditional) return { error: '请先核对平台是否允许追加申请' }
+        const baseline = Math.max(0, ...previous.map((item) => item.difference))
+        const requested = difference - baseline
+        if (requested <= 0) return { error: '没有可登记的新增差额' }
+        execute(sql`INSERT INTO protection_requests(caseId,difference,requested,recorded)
+        VALUES(${id},${difference},${requested},${now})`)
+        return { requested }
+      }),
+    settleProtectionRequest: (id: number, outcome: ProtectionOutcome, received: number) =>
+      tx(() => {
+        const attempt = rows<ProtectionRequest>(sql`SELECT * FROM protection_requests WHERE id=${id}`)[0]
+        if (!attempt || attempt.outcome !== null) return { error: '申请不存在或已核对结果' }
+        const order = protectionCase(attempt.caseId)
+        if ((outcome === '现金到账' || outcome === '已收到返券') && received > attempt.requested)
+          return { error: '到账金额超过本次申请差额' }
+        const now = Date.now()
+        if (outcome !== '驳回') {
+          const kind = outcome === '现金到账' ? '价保' : outcome === '已收到返券' ? '返券' : '积分'
+          const requested = kind === '积分' ? received : attempt.requested
+          execute(sql`INSERT INTO entries(platform,label,kind,requested,settled,time,account,settledAt)
+          VALUES('京东',${order.reference + ' · 价保回执 ' + id},${kind},${requested},${received},${now},${order.account},${now})`)
+        }
+        execute(
+          sql`UPDATE protection_requests SET outcome=${outcome},credited=${received},decided=${now} WHERE id=${id}`,
+        )
+        return { ok: true }
+      }),
     addEntry: (x: Omit<Entry, 'time' | 'id' | 'voidedAt'>) =>
       tx(() => {
         const result = execute(
@@ -216,6 +294,28 @@ export function openStore(path: string) {
     voidEntry: (id: number) =>
       execute(sql`UPDATE entries SET voidedAt=${Date.now()} WHERE id=${id} AND voidedAt IS NULL`).changes,
     removeEntry: (id: number) => execute(sql`DELETE FROM entries WHERE id=${id}`),
+    alarm: (deal: string) => rows<Alarm>(sql`SELECT * FROM alarms WHERE deal=${deal}`)[0],
+    trackedPurchase: (deal: string) =>
+      rows<Pick<Tracking, 'product' | 'target'>>(
+        sql`SELECT product,target FROM tracking WHERE id=${deal}`,
+      )[0],
+    account: (id: string) =>
+      rows<Account>(sql`SELECT id,platform,name,bucket AS "group",paused FROM accounts WHERE id=${id}`).map(
+        (row) => ({ ...row, paused: !!row.paused }),
+      )[0],
+    purchaseReview: (deal: string) => {
+      const row = rows<Omit<PurchaseReview, 'offer'> & { offer: string }>(
+        sql`SELECT * FROM purchase_reviews WHERE deal=${deal}`,
+      )[0]
+      return row ? { ...row, offer: JSON.parse(row.offer) as PurchaseReview['offer'] } : null
+    },
+    savePurchaseReview: (review: PurchaseReview) =>
+      execute(sql`INSERT INTO purchase_reviews (deal,id,dueAt,expires,offer,status)
+        VALUES(${review.deal},${review.id},${review.dueAt},${review.expires},${JSON.stringify(review.offer)},${review.status})
+        ON CONFLICT(deal) DO UPDATE SET id=excluded.id,dueAt=excluded.dueAt,expires=excluded.expires,
+          offer=excluded.offer,status=excluded.status WHERE purchase_reviews.status='awaiting'`).changes,
+    transitionPurchaseReview: (id: string, from: PurchaseReview['status'], to: PurchaseReview['status']) =>
+      execute(sql`UPDATE purchase_reviews SET status=${to} WHERE id=${id} AND status=${from}`).changes,
     setAlarm: (id: string, due: number) =>
       execute(sql`INSERT OR REPLACE INTO alarms VALUES(${id},${due},'pending')`),
     cancelAlarm: (id: string) => execute(sql`DELETE FROM alarms WHERE deal=${id}`),
@@ -263,6 +363,10 @@ export function openStore(path: string) {
     pauseAccount: (id: string, paused: boolean) =>
       execute(sql`UPDATE accounts SET paused=${Number(paused)} WHERE id=${id}`).changes,
     removeAccount: (id: string) => execute(sql`DELETE FROM accounts WHERE id=${id}`).changes,
+    recordIdentity: (id: string, result: AccountIdentity) =>
+      execute(sql`INSERT INTO account_identity(account,state,checked)
+      SELECT id,${result.state},${result.checked} FROM accounts WHERE id=${id} AND paused=0
+      ON CONFLICT(account) DO UPDATE SET state=excluded.state,checked=excluded.checked`).changes,
     checks: (deal: string): Receipt[] =>
       rows<{ id: number; time: number; detail: string }>(
         sql`SELECT id,time,detail FROM checks WHERE deal=${deal} ORDER BY time DESC,id DESC LIMIT 100`,
@@ -306,7 +410,8 @@ export function openStore(path: string) {
     watching: (id: string) => !!rows(sql`SELECT id FROM tracking WHERE id=${id}`).length,
     missing: (since: number) =>
       rows<{ id: string }>(
-        sql`SELECT t.id FROM tracking t JOIN items i ON i.id=t.id LEFT JOIN reviews r ON t.id=r.id WHERE i.checked<${since} ORDER BY r.time,t.created LIMIT 6`,
+        sql`SELECT t.id FROM tracking t JOIN items i ON i.id=t.id LEFT JOIN reviews r ON t.id=r.id
+          WHERE i.checked<${since} AND i.source<>'小米商城' ORDER BY r.time,t.created LIMIT 6`,
       ),
     reviewed: (id: string, time: number, note: string) =>
       tx(() => {
