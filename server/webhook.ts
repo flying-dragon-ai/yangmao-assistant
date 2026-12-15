@@ -7,7 +7,7 @@ const delays = [15_000, 60_000, 300_000]
 const lease = 30_000
 type NoticeMessage = { id: string; title: string; time: string; text: string }
 export type DeliveryReceipt = { success: boolean; retryable: boolean; detail: string; retryMs?: number }
-export type DeliveryTarget = {
+type HttpTarget = {
   url: string
   id: string
   secret?: string
@@ -15,8 +15,16 @@ export type DeliveryTarget = {
   encode?: (message: NoticeMessage) => Record<string, unknown>
   receipt?: (body: Record<string, unknown> | null) => DeliveryReceipt
 }
+type CustomTarget = {
+  id: string
+  spacing?: number
+  transmit: (message: NoticeMessage, request: typeof fetch) => Promise<DeliveryReceipt>
+}
+export type DeliveryTarget = HttpTarget | CustomTarget
+export const deliveryAccepted: DeliveryReceipt = { success: true, retryable: false, detail: '平台接口已受理' }
+export const receiptUnclear: DeliveryReceipt = { success: false, retryable: false, detail: '应答无法确认' }
 
-export function webhookTarget(value?: string, secret?: string): DeliveryTarget | null {
+export function webhookTarget(value?: string, secret?: string): HttpTarget | null {
   if (!value) return null
   try {
     const url = new URL(value)
@@ -115,7 +123,7 @@ export function webhookOutboxes(db: DatabaseSync) {
   })
 }
 
-async function readReceipt(response: Response) {
+export async function readNoticeReceipt(response: Response) {
   const reader = response.body?.getReader()
   if (!reader) return null
   const chunks: Uint8Array[] = []
@@ -135,6 +143,58 @@ async function readReceipt(response: Response) {
   } finally {
     await reader.cancel().catch(() => {})
   }
+}
+
+export function postNotice(
+  request: typeof fetch,
+  url: string,
+  body: string,
+  headers: Record<string, string> = {},
+) {
+  return request(url, {
+    method: 'POST',
+    body,
+    headers: { 'Content-Type': 'application/json', ...headers },
+    credentials: 'omit',
+    redirect: 'manual',
+    signal: AbortSignal.timeout(8000),
+  })
+}
+
+export function httpNoticeReceipt(response: Response): DeliveryReceipt {
+  const status = response.status
+  const retry = response.headers.get('Retry-After')
+  const retryMs =
+    status === 429 && retry && /^\d{1,8}$/.test(retry) ? Math.min(Number(retry), 86400) * 1000 : undefined
+  return {
+    detail: 'HTTP ' + status,
+    success: response.ok,
+    retryable: status === 408 || status === 429 || status >= 500,
+    retryMs,
+  }
+}
+
+async function sendHttp(
+  target: HttpTarget,
+  message: NoticeMessage,
+  fallback: Omit<NoticeMessage, 'text'>,
+  request: typeof fetch,
+) {
+  const body = JSON.stringify(target.encode ? target.encode(message) : fallback)
+  const headers: Record<string, string> = { 'Idempotency-Key': message.id }
+  if (target.secret)
+    headers['X-Yangmao-Signature'] =
+      'sha256=' + createHmac('sha256', target.secret).update(body).digest('hex')
+  const response = await postNotice(request, target.url, body, headers)
+  const result = httpNoticeReceipt(response)
+  if (!target.receipt || (!response.ok && response.status !== 429)) {
+    await response.body?.cancel().catch(() => {})
+    return result
+  }
+  const ack = target.receipt(await readNoticeReceipt(response))
+  if (response.ok) return ack
+  if (ack.retryable) result.retryMs = Math.max(result.retryMs ?? 0, ack.retryMs ?? 0)
+  return result
 }
 
 export function webhookSender(
@@ -158,45 +218,17 @@ export function webhookSender(
       time: new Date(delivery.time).toISOString(),
     }
     const title = delivery.event === 'test' ? '羊毛助手通知测试' : message.title
-    const body = JSON.stringify(
-      target.encode
-        ? target.encode({
-            ...message,
-            title,
-            text: '羊毛助手 · ' + title + '\n' + message.time + '\n' + message.id,
-          })
-        : message,
-    )
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      'Idempotency-Key': delivery.id,
+    const formatted = {
+      ...message,
+      title,
+      text: '羊毛助手 · ' + title + '\n' + message.time + '\n' + message.id,
     }
-    if (target.secret)
-      headers['X-Yangmao-Signature'] =
-        'sha256=' + createHmac('sha256', target.secret).update(body).digest('hex')
     let result: DeliveryReceipt = { detail: '连接失败', success: false, retryable: true }
     try {
-      const response = await request(target.url, {
-        method: 'POST',
-        body,
-        headers,
-        credentials: 'omit',
-        redirect: 'manual',
-        signal: AbortSignal.timeout(8000),
-      })
-      const http = response.status
-      result = {
-        detail: 'HTTP ' + http,
-        success: response.ok,
-        retryable: http === 408 || http === 429 || http >= 500,
-      }
-      if (target.receipt && (response.ok || http === 429)) {
-        const ack = target.receipt(await readReceipt(response))
-        if (response.ok) result = ack
-        else if (ack.retryable) result.retryMs = ack.retryMs
-      } else {
-        await response.body?.cancel().catch(() => {})
-      }
+      result =
+        'transmit' in target
+          ? await target.transmit(formatted, request)
+          : await sendHttp(target, formatted, message, request)
     } catch {
       // Request errors may include the private receiver URL. Keep only a fixed diagnostic.
     }

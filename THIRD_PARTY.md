@@ -8,6 +8,8 @@ src/filter.ts 将 [smzdmForGo 的 removeByFilterRules](https://github.com/a16678
 
 抖音商品查询通过 GitHub CLI 核对 [ai-product-selection 的官方 API 签名和请求格式](https://github.com/unrealinux/ai-product-selection/blob/84635c4628ac5c7098880d87300b5a967836595e/app/sources/douyin.py) 和 [jinritemaiSDK 的店铺商品请求](https://github.com/hopex/jinritemaiSDK/blob/9e0f09abc65ffc463f9013578227a85322ea67a4/request/ProductDetailRequest.php)。本项目使用抖店官方达人视角详情接口，按文档独立实现请求签名与金额校验。 [达人视角商品详情](https://op.jinritemai.com/docs/api-docs/61/2866)
 
+邮件使用锁文件固定版本的 [Nodemailer](https://github.com/nodemailer/nodemailer)。回环邮件测试使用 [smtp-server](https://github.com/nodemailer/smtp-server)，仅用于开发测试。
+
 MIT License
 
 Copyright (c) 2026 ggball

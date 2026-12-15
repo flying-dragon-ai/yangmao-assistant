@@ -8,13 +8,24 @@ export const webhookEvents = {
   'coupon-expiry': '优惠券将到期',
 } as const
 
-export const notificationChannels = ['webhook', 'wecom', 'bark', 'telegram'] as const
+export const notificationChannels = [
+  'webhook',
+  'wecom',
+  'bark',
+  'telegram',
+  'feishu',
+  'dingtalk',
+  'email',
+] as const
 export type NotificationChannel = (typeof notificationChannels)[number]
 export const channelLabels: Record<NotificationChannel, string> = {
   webhook: 'Webhook',
   wecom: '企业微信',
   bark: 'Bark',
   telegram: 'Telegram',
+  feishu: '飞书',
+  dingtalk: '钉钉',
+  email: '邮件',
 }
 
 export type WebhookEvent = keyof typeof webhookEvents

@@ -46,6 +46,7 @@ pnpm dev
 | `BASE_URL=http://127.0.0.1:4981 node tests/vip.mjs` | 在已收录逛丢唯品会优惠的独立测试实例中核对定位原商品、关注和来源报价历史 |
 | `node tests/dewu.mjs` | 用 Chrome 测试本机版的移动布局，实测解析真实得物商品短链并查看公开资料 |
 | `node tests/webhook.mjs` | 构建后使用 Chrome、OpenSSL 和本机回环 HTTPS 接收端，验证关页送达、失败重试及重启续发 |
+| `node tests/smtp.mjs` | 构建后使用 Chrome、OpenSSL 和回环 STARTTLS 接收端，验证登录、临时拒收后的重启续发及关页提醒 |
 | `node tests/deal-groups.mjs` | 构建后用独立测试库验证同商品归并、各来源详情、价格和窄屏筛选 |
 | `node scripts/cloud-build.mjs` 后 `node tests/cloud-catalog.mjs` | 用独立数据库检查新旧客户端的云端目录兼容，不需要连接 ECS |
 | `node scripts/cloud-build.mjs` 后 `node tests/cloud-retention.mjs` | 用隔离数据库验证 30 天清理、全部过期、分页中断续传及缺口提醒去重 |
@@ -68,6 +69,9 @@ pnpm dev
 - 接收端处理 JSON `POST`，可用 `Idempotency-Key` 去重。配置 `YANGMAO_WEBHOOK_SECRET` 时，`X-Yangmao-Signature` 为 `sha256=` 加原始请求体的 HMAC-SHA256 十六进制值。网络失败、HTTP 408、429 和 5xx 按间隔重试，最多尝试四次。接收地址变更后，旧地址的未送达记录留在原接收地址队列。
 - 企业微信、Bark 和 Telegram 可分别启用。在本机启动进程设置对应环境变量后重启，消息中心的每个通道单独测试、查看结果或重试。企业微信使用 `YANGMAO_WECOM_WEBHOOK_URL`，填群机器人的官方地址。Bark 使用 `YANGMAO_BARK_KEY`，自托管时再设 `YANGMAO_BARK_SERVER` 为服务器 HTTPS 基础地址。Telegram 使用 `YANGMAO_TELEGRAM_BOT_TOKEN` 和 `YANGMAO_TELEGRAM_CHAT_ID`，Bot 需要对该会话有发送权限。 [企业微信配置](https://developer.work.weixin.qq.com/document/path/91770) · [Bark](https://bark.day.app/) · [Telegram Bot API](https://core.telegram.org/bots/api#sendmessage)
 - 三个通道的「平台已受理」来自各自的成功响应。是否在群聊或设备看到消息仍需查看接收端。推送只含通用标题、时间和消息编号。凭证仅从本机环境读取，状态接口及发布包只含程序和脱敏信息。网络中断后的重试会沿用同一编号，原生推送可能重复显示。
+- 飞书群机器人使用 `YANGMAO_FEISHU_WEBHOOK_URL`，启用签名验证时再设置 `YANGMAO_FEISHU_SECRET`。如果机器人限制关键字，可配置「羊毛助手」。 [飞书自定义机器人](https://open.feishu.cn/document/client-docs/bot-v3/add-custom-bot?lang=zh-CN)
+- 钉钉使用已安装到目标群、拥有机器人发消息权限的企业内部应用。设置 `YANGMAO_DINGTALK_APP_KEY`、`YANGMAO_DINGTALK_APP_SECRET`、`YANGMAO_DINGTALK_ROBOT_CODE` 和 `YANGMAO_DINGTALK_GROUP_ID`。通过群聊酷应用安装时另设 `YANGMAO_DINGTALK_COOL_APP_CODE`。 [钉钉应用机器人发群聊消息](https://open.dingtalk.com/document/development/the-robot-sends-a-group-message)
+- 邮件使用 `YANGMAO_SMTP_HOST`、`YANGMAO_SMTP_FROM`、`YANGMAO_SMTP_TO`，每项地址只填一个。要求认证的服务器同时设置 `YANGMAO_SMTP_USER`、`YANGMAO_SMTP_PASSWORD`。`YANGMAO_SMTP_PORT` 默认 465，`YANGMAO_SMTP_TLS=starttls` 时默认 587。也可显式设置 `YANGMAO_SMTP_TLS=implicit` 使用直接 TLS。邮件状态以投递服务器回执为准，收件箱需另行核对。 [SMTP 配置](https://nodemailer.com/smtp)
 - 台账按兑现日期和平台、账号、品类统计。给已在平台券包核对的优惠券登记到期时间后，本机会在到期前一天发送站内消息。
 - 京东账号可直接打开官方券包和价保页面。价保台账可按本机订单别名登记申请，上一笔结果未明时暂停追加。确认平台允许追加后，系统按相对已申请总差额的增量登记。现金到账、返券和积分分别记账。
 - 开抢提醒送达后 15 分钟内可复核本次购买。记录要来自开抢后的结算页并保持在最近 5 分钟内。确认窗口最长 3 分钟，库存由用户核对。确认成功后打开独立账号的原商品页。平台创单和支付仍在商城操作。
