@@ -26,8 +26,8 @@ import {
   Inbox,
   Check,
 } from 'lucide-react'
-import { api, ago, clock } from './api'
-import { categories, sources, type Run, type Feed, type Item, yuan } from './model'
+import { api, ago, clock, stamp } from './api'
+import { categories, sources, type Run, type Feed, type Item, yuan, offerPriceLabel } from './model'
 import { visibleItems } from './filter'
 import { Detail, Photo, Price } from './Detail'
 import { Button } from './components/ui/button'
@@ -36,6 +36,7 @@ import { DewuProductPreview } from './DewuProductPreview'
 import { dewuShare, type DewuPreview } from './dewu-link'
 import { DouyinProductPreview } from './DouyinProductPreview'
 import { douyinLink, type DouyinPreview } from './douyin-link'
+import { groupOffers } from './deal-groups'
 import './style.css'
 const importable =
   /^https:\/\/(?:(?:www\.)?(?:smzdm|guangdiu|mi)\.com|(?:www|item)\.vmall\.com|product\.(?:dangdang|suning)\.com)\//i
@@ -78,15 +79,19 @@ function Card({
   show,
   toggle,
   note,
+  related,
+  openOffer,
 }: {
   item: Item
   saved: boolean
   show: () => void
   toggle: () => void
   note?: string
+  related: Item[]
+  openOffer: (id: string) => void
 }) {
   return (
-    <article className="card">
+    <article className={related.length > 1 ? 'card grouped' : 'card'}>
       <button className="detailButton" onClick={show} aria-label={'查看 ' + item.title}>
         <div className="mediaBox">
           <Photo item={item} />
@@ -115,6 +120,25 @@ function Card({
           </div>
         </div>
       </button>
+      {related.length > 1 && (
+        <details className="offer-group">
+          <summary>{related.length} 条同商品报价</summary>
+          <ul>
+            {related.map((offer) => (
+              <li key={offer.id}>
+                <button type="button" onClick={() => openOffer(offer.id)}>
+                  <span>
+                    {offer.source} · {offer.title}
+                  </span>
+                  <span>
+                    {offerPriceLabel(offer)} ¥{yuan(offer.price)} · {stamp(offer.checked)}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       <button
         className={'save ' + (saved ? 'saved' : '')}
         aria-label={saved ? '管理关注' : '关注商品'}
@@ -299,6 +323,10 @@ function App() {
           ? b.checked - a.checked
           : b.firstSeen - a.firstSeen,
   )
+  const results =
+    page === 0
+      ? groupOffers(filtered, watching)
+      : filtered.map((offer) => ({ key: offer.id, offers: [offer] }))
   const item = list.find((d) => d.id === selected)
   const count = feed?.notices.filter((x) => !x.seen).length || 0
   const busy = updating || feed?.busy
@@ -405,6 +433,7 @@ function App() {
             {page <= 1 && (
               <span>
                 {filtered.length} 条{page === 1 ? '关注' : '优惠'}
+                {results.length < filtered.length && ` · ${results.length} 张卡片`}
                 {lastRun && ' · ' + clock(lastRun.time) + ' 更新'}
               </span>
             )}
@@ -527,33 +556,38 @@ function App() {
               )}
               {filtered.length ? (
                 <div className={layout === 'grid' ? 'products' : 'products compact'}>
-                  {filtered.map((d) => (
-                    <Card
-                      key={d.id}
-                      item={d}
-                      saved={watching.has(d.id)}
-                      note={
-                        page === 1
-                          ? watching.get(d.id)?.note +
-                            ' · ' +
-                            (watching.get(d.id)?.target
-                              ? '目标 ¥' + yuan(watching.get(d.id)!.target!)
-                              : '未设目标价')
-                          : undefined
-                      }
-                      show={() => open(d.id)}
-                      toggle={() => {
-                        if (watching.has(d.id)) {
-                          open(d.id)
-                          return
+                  {results.map(({ key, offers }) => {
+                    const d = offers[0]
+                    return (
+                      <Card
+                        key={key}
+                        item={d}
+                        related={offers}
+                        openOffer={open}
+                        saved={watching.has(d.id)}
+                        note={
+                          page === 1
+                            ? watching.get(d.id)?.note +
+                              ' · ' +
+                              (watching.get(d.id)?.target
+                                ? '目标 ¥' + yuan(watching.get(d.id)!.target!)
+                                : '未设目标价')
+                            : undefined
                         }
-                        void update(
-                          () => api('tracking', 'PUT', { id: d.id, target: null, product: null }),
-                          '已加入我的关注',
-                        )
-                      }}
-                    />
-                  ))}
+                        show={() => open(d.id)}
+                        toggle={() => {
+                          if (watching.has(d.id)) {
+                            open(d.id)
+                            return
+                          }
+                          void update(
+                            () => api('tracking', 'PUT', { id: d.id, target: null, product: null }),
+                            '已加入我的关注',
+                          )
+                        }}
+                      />
+                    )
+                  })}
                 </div>
               ) : busy || (!feed && !offline) ? (
                 <div className="products">

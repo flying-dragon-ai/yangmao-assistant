@@ -1,0 +1,78 @@
+import { vipIds } from './vip-link.ts'
+import { dewuProduct } from './dewu-link.ts'
+import { douyinLink } from './douyin-link.ts'
+import { suningProduct } from './suning-link.ts'
+
+const productHosts: Record<string, string> = {
+  'item.jd.com': '京东',
+  'item.m.jd.com': '京东',
+  'item.taobao.com': '淘宝',
+  'detail.tmall.com': '天猫',
+  'mobile.yangkeduo.com': '拼多多',
+  'www.mi.com': '小米商城',
+  'www.vmall.com': '华为商城',
+  'item.vmall.com': '华为商城',
+  'product.dangdang.com': '当当',
+  'product.suning.com': '苏宁易购',
+  'detail.vip.com': '唯品会',
+  'm.vip.com': '唯品会',
+  'fast.dewu.com': '得物',
+  'm.dewu.com': '得物',
+  'haohuo.jinritemai.com': '抖音商城',
+}
+
+export function productLink(value: string) {
+  try {
+    const u = new URL(value.trim())
+    const host = u.hostname
+    if (u.protocol !== 'https:' || u.username || u.password || u.port || !Object.hasOwn(productHosts, host))
+      return null
+    const platform = productHosts[host]
+    const queryId = (name: string) =>
+      u.searchParams.getAll(name).length === 1 ? u.searchParams.get(name) : null
+    let id: string | null | undefined
+    let sku: string | null = null
+    let vendor: string | null = null
+    if (host === 'www.mi.com') {
+      id = /^\/shop\/buy(?:\/detail)?$/.test(u.pathname) ? queryId('product_id') : null
+    } else if (platform === '京东') {
+      id = u.pathname.match(/^\/(?:product\/)?(\d+)\.html$/)?.[1]
+    } else if (platform === '当当') {
+      id = u.pathname.match(/^\/(\d{4,22})\.html$/)?.[1]
+    } else if (platform === '苏宁易购') {
+      const product = suningProduct(u)
+      if (!product) return null
+      id = product.id
+      vendor = product.vendor
+    } else if (platform === '唯品会') {
+      const product = vipIds(u)
+      if (!product) return null
+      id = product.goods
+      vendor = product.brand
+    } else if (platform === '得物') {
+      const product = dewuProduct(u)
+      if (!product) return null
+      id = product.id
+      sku = product.sku
+    } else if (platform === '抖音商城') {
+      id = douyinLink(u.href)?.id
+    } else if (platform === '拼多多') {
+      id = u.pathname === '/goods.html' ? queryId('goods_id') : null
+    } else if (platform === '华为商城') {
+      if (u.pathname !== '/product/comdetail/index.html') return null
+      id = queryId('prdId')
+      if (u.searchParams.has('sbomCode')) {
+        sku = queryId('sbomCode')
+        if (!sku || !/^\d{4,22}$/.test(sku)) return null
+      }
+    } else if (u.pathname === '/item.htm') {
+      id = queryId('id')
+      const rawSku = queryId('skuId')
+      if (rawSku && /^[1-9]\d{3,21}$/.test(rawSku)) sku = rawSku
+    }
+    if (!id || !/^\d{4,22}$/.test(id)) return null
+    return { platform, url: u.href, id, sku, vendor }
+  } catch {
+    return null
+  }
+}

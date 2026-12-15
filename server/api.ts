@@ -32,6 +32,7 @@ import { synchronizer } from './sync.ts'
 import { productLink, type pull } from './sources.ts'
 import { webhookSender, webhookTarget } from './webhook.ts'
 import type { WebhookStatus } from '../src/notification.ts'
+import { canVerifyProduct } from '../src/deal-groups.ts'
 
 export function createApp(
   file: string,
@@ -585,6 +586,12 @@ export function createApp(
         id: z.string(),
         target: z.number().int().positive().max(999999999).nullable(),
         product: z.string().max(2048).nullable(),
+        verify: z
+          .union([
+            z.literal(false),
+            z.object({ title: z.string().max(160), buy: z.string().max(10000).nullable() }),
+          ])
+          .optional(),
       })
       .parse(req.body)
     const item = store.get(body.id)
@@ -602,7 +609,16 @@ export function createApp(
       return reply.code(400).send({ error: '请填写同平台的 HTTPS 商品详情链接' })
     if (isOfficialStore(item.source) && product && !sameProduct(item.url, product.url))
       return reply.code(400).send({ error: '请保留这条商城报价对应的商品和规格链接' })
-    store.save(body.id, body.target, product?.url || null)
+    if (body.verify && (!product || !canVerifyProduct(item, product.url)))
+      return reply.code(400).send({ error: '请填写含明确商品规格的同平台链接，再确认商品匹配' })
+    if (body.verify && (body.verify.title !== item.title || body.verify.buy !== item.buy))
+      return reply.code(409).send({ error: '来源的商品标题或推广入口已变化，请刷新后重新核对' })
+    store.save(
+      body.id,
+      body.target,
+      product?.url || null,
+      body.verify === undefined ? undefined : !!body.verify,
+    )
     if (!options.fetcher && !store.reviewTime(body.id)) void jobs.review(body.id)
     return { ok: true }
   })

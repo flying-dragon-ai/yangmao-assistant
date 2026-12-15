@@ -33,6 +33,8 @@ export function openStore(path: string, webhookTarget?: string) {
   db.exec(`PRAGMA busy_timeout=3000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
  CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, source TEXT NOT NULL, title TEXT, platform TEXT, category TEXT, price INTEGER NOT NULL CHECK (price > 0), offer TEXT, url TEXT, buy TEXT, image TEXT, checked INTEGER, firstSeen INTEGER);
  CREATE TABLE IF NOT EXISTS tracking (id TEXT PRIMARY KEY REFERENCES items, target INTEGER, created INTEGER, product TEXT, lastSeen INTEGER, note TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS verified_tracking (deal TEXT PRIMARY KEY REFERENCES tracking(id) ON DELETE CASCADE,
+   product TEXT NOT NULL, title TEXT NOT NULL, buy TEXT);
  CREATE TABLE IF NOT EXISTS reviews(id TEXT PRIMARY KEY REFERENCES tracking(id) ON DELETE CASCADE, time INTEGER);
  CREATE TABLE IF NOT EXISTS checks(id INTEGER PRIMARY KEY,deal TEXT REFERENCES items,time INTEGER,detail TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS checks_deal ON checks(deal,time DESC);
@@ -143,6 +145,9 @@ export function openStore(path: string, webhookTarget?: string) {
           continue
         }
         if (!previous) added++
+        if (previous && (previous.title !== x.title || previous.buy !== x.buy)) {
+          execute(sql`DELETE FROM verified_tracking WHERE deal=${x.id}`)
+        }
         if (seq === undefined) {
           const keyword = config.keywords?.find((word) =>
             [x.title, x.platform, x.category, x.offer].join(' ').toLowerCase().includes(word.toLowerCase()),
@@ -221,12 +226,15 @@ export function openStore(path: string, webhookTarget?: string) {
       items: rows<Item>(
         sql`SELECT * FROM items WHERE id IN (SELECT id FROM items ORDER BY checked DESC LIMIT 300) OR id IN (SELECT id FROM tracking) OR id IN (SELECT deal FROM notices WHERE deal IS NOT NULL ORDER BY id DESC LIMIT 100) OR id IN (SELECT deal FROM alarms) ORDER BY checked DESC, rowid`,
       ),
-      tracking: rows<Tracking & { checkoutScope: string | null }>(
-        sql`SELECT t.*, r.time AS lastReview, w.scope AS checkoutScope
+      tracking: rows<Tracking & { checkoutScope: string | null; verified: number }>(
+        sql`SELECT t.*, r.time AS lastReview, w.scope AS checkoutScope,
+          EXISTS (SELECT 1 FROM verified_tracking v JOIN items i ON i.id=v.deal
+            WHERE v.deal=t.id AND v.product=t.product AND v.title=i.title AND v.buy IS i.buy) AS verified
           FROM tracking t LEFT JOIN reviews r ON r.id=t.id LEFT JOIN checkout_watches w ON w.deal=t.id
           ORDER BY created DESC`,
-      ).map(({ checkoutScope, ...tracking }) => ({
+      ).map(({ checkoutScope, verified, ...tracking }) => ({
         ...tracking,
+        identityVerified: !!verified,
         checkoutCondition: checkoutScope ? (JSON.parse(checkoutScope) as CheckoutCondition) : null,
       })),
       notices: rows<Notice>(sql`SELECT * FROM notices ORDER BY id DESC LIMIT 100`).map((n) => ({
@@ -452,7 +460,7 @@ export function openStore(path: string, webhookTarget?: string) {
     sync,
     noteSyncGap,
     history: (id: string) => rows<Point>(sql`SELECT time,price FROM prices WHERE id=${id} ORDER BY time`),
-    save: (id: string, target: number | null, product: string | null) => {
+    save: (id: string, target: number | null, product: string | null, verify?: boolean) => {
       const item = get(id)
       if (!item) throw new Error('商品不存在')
       tx(() => {
@@ -460,6 +468,14 @@ export function openStore(path: string, webhookTarget?: string) {
           WHERE deal=${id} AND (${target} IS NULL OR ${product} IS NOT (SELECT product FROM tracking WHERE id=${id}))`)
         execute(sql`INSERT INTO tracking VALUES(${id},${target},${Date.now()},${product},${item.checked},'已保存来源报价')
           ON CONFLICT(id) DO UPDATE SET target=excluded.target,product=excluded.product`)
+        execute(
+          sql`DELETE FROM verified_tracking WHERE deal=${id} AND (${verify === false ? 1 : 0}=1 OR product IS NOT ${product})`,
+        )
+        if (verify && product) {
+          execute(
+            sql`INSERT OR REPLACE INTO verified_tracking VALUES(${id},${product},${item.title},${item.buy})`,
+          )
+        }
       })
     },
     remove: (id: string) => execute(sql`DELETE FROM tracking WHERE id=${id}`),

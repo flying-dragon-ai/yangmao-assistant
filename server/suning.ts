@@ -1,19 +1,13 @@
 import { load } from 'cheerio'
 import { z } from 'zod'
 import { cents, yuan } from '../src/model.ts'
+import { suningProduct } from '../src/suning-link.ts'
 
 export const suningHome = 'https://www.suning.com/'
-const productOrigin = 'https://product.suning.com'
 const pricePath = 'https://icps.suning.com/icps-web/getVarnishAllPrice014/'
 
 type Product = { id: string; vendor: string }
 type Card = Product & { title: string; url: string; image: string | null }
-
-export function suningProduct(url: URL): Product | null {
-  if (url.origin !== productOrigin || url.username || url.password) return null
-  const match = url.pathname.match(/^\/(\d{10})\/([1-9]\d{3,17})\.html$/)
-  return match ? { vendor: match[1], id: match[2] } : null
-}
 
 export function suningId({ vendor, id }: Product) {
   return 's' + vendor + '-' + id

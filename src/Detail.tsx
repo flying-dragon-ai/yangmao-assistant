@@ -11,9 +11,11 @@ import {
   cents,
   yuan,
   isOfficialStore,
+  offerPriceLabel,
 } from './model'
 import { Check } from './ManualCheck'
 import { VipQuote } from './VipQuote'
+import { canVerifyProduct } from './deal-groups'
 import { Button } from './components/ui/button'
 const Trend = lazy(() => import('./Trend'))
 export function Photo({ item }: { item: Item }) {
@@ -40,19 +42,7 @@ export function Price({ item }: { item: Item }) {
         <small>¥</small>
         {yuan(item.price)}
       </strong>
-      <span>
-        {item.source === '当当'
-          ? '图书频道报价'
-          : item.source === '苏宁易购'
-            ? '上海公开报价'
-            : isOfficialStore(item.source)
-              ? item.offer.startsWith('商城预估到手价')
-                ? '商城预估到手价'
-                : item.offer.startsWith('商城起价')
-                  ? '商城起价'
-                  : '商城标价'
-              : '来源报价'}
-      </span>
+      <span>{offerPriceLabel(item)}</span>
     </div>
   )
 }
@@ -78,6 +68,14 @@ export function Detail({
   const [points, setPoints] = useState<Point[]>([])
   const [target, setTarget] = useState(watch?.target ? yuan(watch.target) : '')
   const [product, setProduct] = useState(watch?.product || '')
+  const [proof, setProof] = useState(() =>
+    watch?.identityVerified ? { title: item.title, buy: item.buy } : null,
+  )
+  const verified = proof?.title === item.title && proof.buy === item.buy
+  function changeProduct(value: string) {
+    setProduct(value)
+    setProof(null)
+  }
   const [candidate, found] = useState('')
   const [locating, busy] = useState(false)
   const [locateError, problem] = useState('')
@@ -142,7 +140,13 @@ export function Detail({
     }
     if (
       await update(
-        () => api('tracking', 'PUT', { id: item.id, target: value, product: product.trim() || null }),
+        () =>
+          api('tracking', 'PUT', {
+            id: item.id,
+            target: value,
+            product: product.trim() || null,
+            verify: verified ? proof : false,
+          }),
         watch ? '已保存监控设置' : '已加入我的关注',
       )
     )
@@ -287,7 +291,7 @@ export function Detail({
                     size="small"
                     variant="outline"
                     disabled={product === candidate}
-                    onClick={() => setProduct(candidate)}
+                    onClick={() => changeProduct(candidate)}
                   >
                     {product === candidate ? '已填入，保存关注后生效' : '填入关注设置'}
                   </Button>
@@ -343,10 +347,20 @@ export function Detail({
                 绑定原商品链接（可选）
                 <input
                   value={product}
-                  onChange={(e) => setProduct(e.target.value)}
+                  onChange={(e) => changeProduct(e.target.value)}
                   placeholder="粘贴同平台的 HTTPS 商品链接"
                 />
               </label>
+              {canVerifyProduct(item, product) && (
+                <label className="switchline">
+                  已核对这条优惠与链接的商品、店铺、规格和成色一致
+                  <input
+                    type="checkbox"
+                    checked={verified}
+                    onChange={(e) => setProof(e.target.checked ? { title: item.title, buy: item.buy } : null)}
+                  />
+                </label>
+              )}
               <p className="sub">
                 {item.source === '苏宁易购'
                   ? '关注后定时复查同一商品和店铺的上海公开报价。'

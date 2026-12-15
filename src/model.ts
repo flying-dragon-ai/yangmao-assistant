@@ -38,11 +38,20 @@ export type Item = {
   checked: number
   firstSeen: number
 }
+export function offerPriceLabel(item: Item) {
+  if (item.source === '当当') return '图书频道报价'
+  if (item.source === '苏宁易购') return '上海公开报价'
+  if (!isOfficialStore(item.source)) return '来源报价'
+  if (item.offer.startsWith('商城预估到手价')) return '商城预估到手价'
+  if (item.offer.startsWith('商城起价')) return '商城起价'
+  return '商城标价'
+}
 export type Tracking = {
   id: string
   target: number | null
   created: number
   product: string | null
+  identityVerified?: boolean
   lastSeen: number | null
   lastReview?: number | null
   checkoutCondition?: CheckoutCondition | null

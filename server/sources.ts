@@ -2,10 +2,8 @@ import { load } from 'cheerio'
 import { platformName } from '../src/platform-catalog.ts'
 import { cents, sourcePrefixes, type Item, type Source } from '../src/model.ts'
 import { pullVmall } from './vmall.ts'
-import { pullSuning, suningHome, suningId, suningProduct } from './suning.ts'
-import { vipIds } from '../src/vip-link.ts'
-import { dewuProduct } from '../src/dewu-link.ts'
-import { douyinLink } from '../src/douyin-link.ts'
+import { pullSuning, suningHome, suningId } from './suning.ts'
+import { productLink } from '../src/product-link.ts'
 
 export const urls: Record<Source, string> = {
   什么值得买: 'https://www.smzdm.com/jingxuan/',
@@ -16,81 +14,7 @@ export const urls: Record<Source, string> = {
   苏宁易购: suningHome,
 }
 export type Offer = Omit<Item, 'firstSeen' | 'checked'>
-const productHosts: Record<string, string> = {
-  'item.jd.com': '京东',
-  'item.m.jd.com': '京东',
-  'item.taobao.com': '淘宝',
-  'detail.tmall.com': '天猫',
-  'mobile.yangkeduo.com': '拼多多',
-  'www.mi.com': '小米商城',
-  'www.vmall.com': '华为商城',
-  'item.vmall.com': '华为商城',
-  'product.dangdang.com': '当当',
-  'product.suning.com': '苏宁易购',
-  'detail.vip.com': '唯品会',
-  'm.vip.com': '唯品会',
-  'fast.dewu.com': '得物',
-  'm.dewu.com': '得物',
-  'haohuo.jinritemai.com': '抖音商城',
-}
-export function productLink(value: string) {
-  try {
-    const u = new URL(value.trim())
-    if (
-      u.protocol !== 'https:' ||
-      u.username ||
-      u.password ||
-      u.port ||
-      !Object.hasOwn(productHosts, u.hostname)
-    )
-      return null
-    const host = u.hostname
-    const queryId = (name: string) =>
-      u.searchParams.getAll(name).length === 1 ? u.searchParams.get(name) : null
-    let id: string | null | undefined
-    let sku: string | null = null
-    let vendor: string | null = null
-    if (host === 'www.mi.com') {
-      id = /^\/shop\/buy(?:\/detail)?$/.test(u.pathname) ? queryId('product_id') : null
-    } else if (host.endsWith('.jd.com')) {
-      id = u.pathname.match(/^\/(?:product\/)?(\d+)\.html$/)?.[1]
-    } else if (host === 'product.dangdang.com') {
-      id = u.pathname.match(/^\/(\d{4,22})\.html$/)?.[1]
-    } else if (host === 'product.suning.com') {
-      const product = suningProduct(u)
-      if (!product) return null
-      id = product.id
-      vendor = product.vendor
-    } else if (productHosts[host] === '唯品会') {
-      const product = vipIds(u)
-      if (!product) return null
-      id = product.goods
-      vendor = product.brand
-    } else if (productHosts[host] === '得物') {
-      const product = dewuProduct(u)
-      if (!product) return null
-      id = product.id
-      sku = product.sku
-    } else if (productHosts[host] === '抖音商城') {
-      id = douyinLink(u.href)?.id
-    } else if (host === 'mobile.yangkeduo.com') {
-      id = u.pathname === '/goods.html' ? queryId('goods_id') : null
-    } else if (productHosts[host] === '华为商城') {
-      if (u.pathname !== '/product/comdetail/index.html') return null
-      id = queryId('prdId')
-      if (u.searchParams.has('sbomCode')) {
-        sku = queryId('sbomCode')
-        if (!sku || !/^\d{4,22}$/.test(sku)) return null
-      }
-    } else if (u.pathname === '/item.htm') {
-      id = queryId('id')
-    }
-    if (!id || !/^\d{4,22}$/.test(id)) return null
-    return { platform: productHosts[host], url: u.href, id, sku, vendor }
-  } catch {
-    return null
-  }
-}
+export { productLink }
 export function officialOfferId(link: ReturnType<typeof productLink>) {
   if (link?.platform === '小米商城') return 'm' + link.id
   if (link?.platform === '华为商城' && link.sku) return 'h' + link.id + '-' + link.sku

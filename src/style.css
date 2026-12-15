@@ -392,6 +392,34 @@ kbd {
   transform: translateY(-2px);
   border-color: #dcdad4;
 }
+.offer-group {
+  padding: 9px 16px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+.offer-group summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.offer-group li button {
+  width: 100%;
+  padding: 7px 0;
+  display: grid;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  gap: 2px;
+}
+.offer-group li:last-child button {
+  border-bottom: 0;
+}
+.offer-group li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.offer-group li span:last-child {
+  color: #71645c;
+}
 .detailButton {
   display: block;
   width: 100%;
@@ -587,6 +615,9 @@ kbd {
 }
 .compact .save {
   top: calc(50% - 16px);
+}
+.compact .grouped .save {
+  top: 34px;
 }
 .compact .arr {
   display: none;
