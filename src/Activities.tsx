@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Timer, TicketPercent, ArrowUpRight } from 'lucide-react'
 import { api, stamp } from './api'
 import { Button } from './components/ui/button'
@@ -9,37 +9,113 @@ import type { Update } from './Settings'
 import { Photo } from './Detail'
 import { PurchaseReview } from './PurchaseReview'
 import { ProtectionCases } from './ProtectionCases'
+import type { CampaignSnapshot } from './campaign'
 type Props = { feed: Feed; update: Update; open: (id: string) => void }
+
+function DeliveryCampaigns() {
+  const [result, setResult] = useState<CampaignSnapshot>()
+  const [error, setError] = useState(false)
+  const [attempt, retry] = useState(0)
+  useEffect(() => {
+    const timer = window.setInterval(() => retry((value) => value + 1), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
+  useEffect(() => {
+    let current = true
+    api<CampaignSnapshot>('campaigns/meituan')
+      .then((snapshot) => {
+        if (current) {
+          setResult(snapshot)
+          setError(false)
+        }
+      })
+      .catch(() => {
+        if (current) setError(true)
+      })
+    return () => {
+      current = false
+    }
+  }, [attempt])
+  const unavailable = error || result?.status === 'unavailable'
+  return (
+    <section className="panel mb-4" aria-labelledby="delivery-campaigns">
+      <h2 id="delivery-campaigns">美团外卖活动</h2>
+      <p>按配送区域、门店和账号在美团 App 核对可用优惠及应付。页面金额按活动原规则解读。</p>
+      {!result && !error && <p role="status">正在读取官方活动…</p>}
+      {unavailable && <p role="status">暂时无法读取活动。可以打开官方目录查看。</p>}
+      {result?.status === 'stale' && <p role="status">更新失败，显示上次核对且仍在有效期内的活动。</p>}
+      {result?.status === 'partial' && <p role="status">部分活动详情读取失败，目前显示已核对的活动。</p>}
+      {result?.status === 'ready' && !result.campaigns.length && <p>当前目录没有可核对的活动。</p>}
+      <div className="links">
+        <a href="https://source.meituan.com/food-delivery" target="_blank" rel="noreferrer">
+          官方活动目录 <ArrowUpRight size={14} />
+        </a>
+        {(unavailable || result?.status === 'stale' || result?.status === 'partial') && (
+          <Button
+            size="small"
+            variant="outline"
+            onClick={() => {
+              setError(false)
+              retry((n) => n + 1)
+            }}
+          >
+            重新检查
+          </Button>
+        )}
+      </div>
+      {result?.campaigns.map((item) => (
+        <article className="border-t border-stone-100 py-4" key={item.url}>
+          <h3 className="font-semibold">{item.title}</h3>
+          <p>{item.summary}</p>
+          <p>
+            {item.start} 至 {item.end ?? '长期在线'} · {item.coverage}
+          </p>
+          <p>{item.entry}</p>
+          <div className="links">
+            <a href={item.url} target="_blank" rel="noreferrer">
+              查看官方活动规则 <ArrowUpRight size={14} />
+            </a>
+          </div>
+        </article>
+      ))}
+      {result?.checked && <p className="sub">最近核对 {stamp(result.checked)}</p>}
+    </section>
+  )
+}
+
 export function Offers({ feed, open }: { feed: Feed; open: (id: string) => void }) {
   const deals = feed.items.filter((i) =>
     /领券|优惠券|券后|叠券|用券|满[0-9]+减|[0-9]+元券/.test(i.offer + ' ' + i.title),
   )
   return (
-    <div className="panel">
-      <h2>含券优惠 · {deals.length}</h2>
-      <p>根据公开优惠说明筛选，实际领取条件以平台为准。当前仅支持前往来源手动领取，尚未接入账号券包。</p>
-      {!deals.length && (
-        <div className="empty">
-          <TicketPercent />
-          暂未发现含券优惠
-        </div>
-      )}
-      {deals.map((item) => (
-        <button className="activity" key={item.id} onClick={() => open(item.id)}>
-          <div className="thumb">
-            <Photo item={item} />
+    <>
+      <DeliveryCampaigns />
+      <div className="panel">
+        <h2>含券优惠 · {deals.length}</h2>
+        <p>根据公开优惠说明筛选，实际领取条件以平台为准。当前仅支持前往来源手动领取，尚未接入账号券包。</p>
+        {!deals.length && (
+          <div className="empty">
+            <TicketPercent />
+            暂未发现含券优惠
           </div>
-          <div className="grow min-w-0">
-            <h3>{item.title}</h3>
-            <p className="truncate">{item.offer}</p>
-            <small>
-              {item.platform} · {item.source} · {stamp(item.checked)}
-            </small>
-          </div>
-          <ArrowUpRight size={18} />
-        </button>
-      ))}
-    </div>
+        )}
+        {deals.map((item) => (
+          <button className="activity" key={item.id} onClick={() => open(item.id)}>
+            <div className="thumb">
+              <Photo item={item} />
+            </div>
+            <div className="grow min-w-0">
+              <h3>{item.title}</h3>
+              <p className="truncate">{item.offer}</p>
+              <small>
+                {item.platform} · {item.source} · {stamp(item.checked)}
+              </small>
+            </div>
+            <ArrowUpRight size={18} />
+          </button>
+        ))}
+      </div>
+    </>
   )
 }
 export function Alarms({ feed, update, open }: Props) {

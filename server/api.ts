@@ -33,6 +33,7 @@ import { productLink, type pull } from './sources.ts'
 import { webhookSender, webhookTarget } from './webhook.ts'
 import type { WebhookStatus } from '../src/notification.ts'
 import { canVerifyProduct } from '../src/deal-groups.ts'
+import { meituanCampaigns } from './meituan-campaigns.ts'
 
 export function createApp(
   file: string,
@@ -47,12 +48,14 @@ export function createApp(
     dewuRequest?: typeof fetch
     douyinRequest?: typeof fetch
     webhookRequest?: typeof fetch
+    campaignRequest?: typeof fetch
   } = {},
 ) {
   const app = Fastify({ bodyLimit: 16384, logger: false })
   const hookUrl = process.env.YANGMAO_WEBHOOK_URL
   const hook = webhookTarget(hookUrl, process.env.YANGMAO_WEBHOOK_SECRET)
   const store = openStore(file, hook?.id)
+  const listCampaigns = meituanCampaigns(store.readCampaigns, store.saveCampaigns, options.campaignRequest)
   const webhook = webhookSender(hook, store.outbox, options.webhookRequest)
   const sync = synchronizer(store)
   const jobs = scheduler(store, options.fetcher, sync)
@@ -116,6 +119,7 @@ export function createApp(
     return reply.code(500).send({ error: '服务处理失败，请检查本地服务日志' })
   })
   app.get('/api/health', async () => ({ ok: true, app: 'yangmao' }))
+  app.get('/api/campaigns/meituan', listCampaigns)
   const taobaoKey = process.env.YANGMAO_TAOBAO_APP_KEY
   const taobaoSecret = process.env.YANGMAO_TAOBAO_APP_SECRET
   const taobaoCredentials = taobaoKey && taobaoSecret ? { key: taobaoKey, secret: taobaoSecret } : null

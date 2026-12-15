@@ -208,6 +208,39 @@ export const acceptance: Partial<Record<Platform, Partial<Record<Step, Evidence>
       'https://www.kuaishou.com/help/feedback/2772?categoryId=hot',
     ),
   },
+  美团外卖: {
+    discovery: evidence(
+      '实测可用',
+      '美团外卖官方活动目录',
+      '可读取仍在有效期内的活动、适用范围、参与方式和原文',
+      'https://source.meituan.com/food-delivery',
+    ),
+    jump: evidence('部分验证', '美团外卖门店分享页', '两个门店样本在空白浏览器要求身份核实'),
+    checkout: evidence(
+      '待授权',
+      '美团外卖 App',
+      '需按门店和配送范围核对起送条件、打包费、配送费、优惠和整单应付',
+      'https://i.waimai.meituan.com/node/rules/protocol',
+    ),
+  },
+  淘宝闪购: {
+    jump: evidence(
+      '部分验证',
+      '淘宝闪购买家入口',
+      '原饿了么 H5 实测跳转到淘宝闪购登录，门店和餐品入口待核对',
+      'https://h5.ele.me/',
+    ),
+    checkout: evidence('待授权', '淘宝闪购 App', '门店、配送范围和整单费用待核对'),
+  },
+  京东外卖: {
+    jump: evidence(
+      '部分验证',
+      '京东 App 秒送频道',
+      '已核对官方 App 入口及下载页，门店和餐品入口待核对',
+      'https://wqs.jd.com/downloadApp/download.html',
+    ),
+    checkout: evidence('待授权', '京东 App 秒送频道', '门店起送与配送费用待核对'),
+  },
   携程: {
     discovery: evidence(
       '部分验证',

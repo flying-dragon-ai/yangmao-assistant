@@ -26,6 +26,7 @@ import type { WebhookEvent } from '../src/notification.ts'
 import { webhookOutbox } from './webhook.ts'
 import type { PurchaseReview } from '../src/purchase.ts'
 import type { ProtectionCase, ProtectionOutcome, ProtectionRequest } from '../src/protection.ts'
+import type { SavedCampaigns } from './meituan-campaigns.ts'
 
 const dialect = new SQLiteSyncDialect()
 export function openStore(path: string, webhookTarget?: string) {
@@ -44,6 +45,7 @@ export function openStore(path: string, webhookTarget?: string) {
  CREATE TABLE IF NOT EXISTS activity(source TEXT,time INTEGER,found INTEGER,added INTEGER,error TEXT);
  CREATE TABLE IF NOT EXISTS notices(id INTEGER PRIMARY KEY, title TEXT,body TEXT,deal TEXT,time INTEGER,seen INTEGER DEFAULT 0);
  CREATE TABLE IF NOT EXISTS config(id INTEGER PRIMARY KEY CHECK(id=1),value TEXT);
+ CREATE TABLE IF NOT EXISTS public_campaigns(id INTEGER PRIMARY KEY CHECK(id=1), checked INTEGER NOT NULL, detail TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS sync(id INTEGER PRIMARY KEY CHECK(id=1),cursor INTEGER,updated INTEGER);
  CREATE TABLE IF NOT EXISTS sync_gap(id INTEGER PRIMARY KEY CHECK(id=1), through INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, platform TEXT, name TEXT, bucket TEXT, paused INTEGER, UNIQUE(platform,name));
@@ -252,6 +254,16 @@ export function openStore(path: string, webhookTarget?: string) {
   );`)
   return {
     outbox,
+    readCampaigns() {
+      const [row] = rows<{ checked: number; detail: string }>(
+        sql`SELECT checked,detail FROM public_campaigns`,
+      )
+      return row && ({ checked: row.checked, campaigns: JSON.parse(row.detail) } as SavedCampaigns)
+    },
+    saveCampaigns(snapshot: SavedCampaigns) {
+      execute(sql`INSERT INTO public_campaigns VALUES(1,${snapshot.checked},${JSON.stringify(snapshot.campaigns)})
+        ON CONFLICT(id) DO UPDATE SET checked=excluded.checked,detail=excluded.detail`)
+    },
     protectionCases: () =>
       rows<CaseRow>(sql`SELECT * FROM protection_cases ORDER BY id DESC`).map((row) => ({
         ...row,
