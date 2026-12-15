@@ -1,8 +1,17 @@
 import { load } from 'cheerio'
 import { isOfficialStore, offerIdPattern, sourcePrefixes, sources, type Item } from '../src/model.ts'
 import { platformBatches, platformName } from '../src/platform-catalog.ts'
-import { category, imageLink, purchaseLink, sourcePrice, productLink, pull } from './sources.ts'
+import {
+  category,
+  imageLink,
+  officialOfferId,
+  purchaseLink,
+  sourcePrice,
+  productLink,
+  pull,
+} from './sources.ts'
 import type { Store } from './store.ts'
+import { recheckSuning } from './suning.ts'
 
 export function articleUrl(id: string) {
   if (/^g\d{1,26}$/.test(id)) return 'https://guangdiu.com/detail.php?id=' + id.slice(1)
@@ -21,10 +30,7 @@ export function articleId(value: string) {
       const [id, ...repeated] = url.searchParams.getAll('id')
       return id && !repeated.length && /^\d{1,26}$/.test(id) ? 'g' + id : null
     }
-    const link = productLink(url.href)
-    if (link?.platform === '小米商城') return 'm' + link.id
-    if (link?.platform === '华为商城' && link.sku) return 'h' + link.id + '-' + link.sku
-    if (link?.platform === '当当') return 'd' + link.id
+    return officialOfferId(productLink(url.href))
   } catch {
     /* Invalid URL. */
   }
@@ -124,9 +130,11 @@ async function fetchArticle(id: string) {
   return html + decoder.decode()
 }
 export async function readArticle(item: Item) {
+  if (item.source === '苏宁易购') return recheckSuning(item)
   return parseArticle(item, await fetchArticle(item.id))
 }
 export async function importArticle(id: string, existing?: Item) {
+  if (existing?.source === '苏宁易购') return recheckSuning(existing)
   const official = sources.find(
     (source) => isOfficialStore(source) && sourcePrefixes[source] === id[0] && offerIdPattern.test(id),
   )
@@ -155,12 +163,12 @@ export function reviews(store: Store, read = readArticle) {
     if (prior && Date.now() - prior < minutes * 60000) return Promise.resolve(false)
     const started = Date.now()
     const item = store.get(id)
-    if (isOfficialStore(item.source)) return Promise.resolve(false)
+    if (isOfficialStore(item.source) && item.source !== '苏宁易购') return Promise.resolve(false)
     const result = read(item)
       .then((updated) => {
         if (stopped || !store.watching(id) || store.get(id).checked > started) return false
         store.record(item.source, [updated], Date.now(), null, undefined, true)
-        store.reviewed(id, Date.now(), '已回查原文报价')
+        store.reviewed(id, Date.now(), item.source === '苏宁易购' ? '已回查上海公开报价' : '已回查原文报价')
         failed.delete(id)
         return true
       })

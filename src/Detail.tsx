@@ -42,13 +42,15 @@ export function Price({ item }: { item: Item }) {
       <span>
         {item.source === '当当'
           ? '图书频道报价'
-          : isOfficialStore(item.source)
-            ? item.offer.startsWith('商城预估到手价')
-              ? '商城预估到手价'
-              : item.offer.startsWith('商城起价')
-                ? '商城起价'
-                : '商城标价'
-            : '来源报价'}
+          : item.source === '苏宁易购'
+            ? '上海公开报价'
+            : isOfficialStore(item.source)
+              ? item.offer.startsWith('商城预估到手价')
+                ? '商城预估到手价'
+                : item.offer.startsWith('商城起价')
+                  ? '商城起价'
+                  : '商城标价'
+              : '来源报价'}
       </span>
     </div>
   )
@@ -182,6 +184,7 @@ export function Detail({
                 <Info size={15} /> 优惠条件
               </b>
               <p>{item.offer}</p>
+              {item.source === '苏宁易购' && <p>库存与配送以商城为准，打开商品页可能需要登录。</p>}
             </div>
             <div className="links">
               {watch?.product && !isOfficialStore(item.source) && (
@@ -316,7 +319,7 @@ export function Detail({
                   {watch.lastReview && (
                     <>
                       <br />
-                      最近回查原文 {stamp(watch.lastReview)}
+                      最近回查 {stamp(watch.lastReview)}
                     </>
                   )}
                 </p>
@@ -339,18 +342,21 @@ export function Detail({
                 />
               </label>
               <p className="sub">
-                关注后定时复查原文。绑定原商品后，可用独立账号打开商品并记录结算复核。达标提醒使用同一购买条件下的新复核记录。
+                {item.source === '苏宁易购'
+                  ? '关注后定时复查同一商品和店铺的上海公开报价。'
+                  : '关注后定时复查来源报价。'}
+                绑定原商品后，可用独立账号打开商品并记录结算复核。达标提醒使用同一购买条件下的新复核记录。
               </p>
-              {watch && !isOfficialStore(item.source) && (
+              {watch && (!isOfficialStore(item.source) || item.source === '苏宁易购') && (
                 <Button
                   size="small"
                   variant="outline"
                   onClick={async () => {
                     setIssue('')
-                    await update(() => api('review/' + item.id, 'POST'), '原文报价已更新')
+                    await update(() => api('review/' + item.id, 'POST'), '来源报价已更新')
                   }}
                 >
-                  回查原文报价
+                  {item.source === '苏宁易购' ? '回查上海公开报价' : '回查原文报价'}
                 </Button>
               )}
               {issue && <p className="error">{issue}</p>}

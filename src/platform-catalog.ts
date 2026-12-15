@@ -61,4 +61,9 @@ export const acceptance: Record<
     checkout: '尚未实测',
     monitoring: '图书频道公开报价可追踪',
   },
+  苏宁易购: {
+    jump: '官网商品入口可能要求登录',
+    checkout: '尚未实测',
+    monitoring: '按商品和店铺追踪上海公开报价',
+  },
 }

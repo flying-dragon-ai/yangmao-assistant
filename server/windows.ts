@@ -11,6 +11,7 @@ const official = {
   小米商城: 'https://www.mi.com/shop',
   华为商城: 'https://www.vmall.com/index.html',
   当当: 'https://book.dangdang.com/',
+  苏宁易购: 'https://www.suning.com/',
 }
 function withoutServiceCredentials() {
   return Object.fromEntries(

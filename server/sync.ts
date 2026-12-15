@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { sources, categories, sourcePrefixes, offerIdPattern, isOfficialStore } from '../src/model.ts'
 import type { Store } from './store.ts'
-import { productLink, type Offer } from './sources.ts'
+import { officialOfferId, productLink, type Offer } from './sources.ts'
 
 const link = z
   .string()
@@ -14,9 +14,10 @@ const link = z
         !u.port &&
         !u.username &&
         !u.password &&
-        /(^|\.)(jd\.com|taobao\.com|tmall\.com|smzdm\.com|guangdiu\.com|vip\.com|yangkeduo\.com|pinduoduo\.com|suning\.com|jd\.hk|tb\.cn|alicdn\.com|zdmimg\.com|360buyimg\.com|mi\.com|mi-img\.com|mifile\.cn|vmall\.com|vmallres\.com|dangdang\.com|ddimg\.cn)$/.test(
-          u.hostname,
-        )
+        (/^imgservice\d*\.suning\.cn$/.test(u.hostname) ||
+          /(^|\.)(jd\.com|taobao\.com|tmall\.com|smzdm\.com|guangdiu\.com|vip\.com|yangkeduo\.com|pinduoduo\.com|suning\.com|jd\.hk|tb\.cn|alicdn\.com|zdmimg\.com|360buyimg\.com|mi\.com|mi-img\.com|mifile\.cn|vmall\.com|vmallres\.com|dangdang\.com|ddimg\.cn)$/.test(
+            u.hostname,
+          ))
       )
     } catch {
       return false
@@ -27,8 +28,7 @@ function hasMatchingProduct(item: Offer) {
   if (!isOfficialStore(item.source)) return true
   const product = productLink(item.url)
   if (!product || product.platform !== item.source || item.platform !== item.source) return false
-  const id = sourcePrefixes[item.source] + product.id + (item.source === '华为商城' ? '-' + product.sku : '')
-  return item.id === id
+  return item.id === officialOfferId(product)
 }
 const page = z.object({
   first: z.number().int().nullable(),
@@ -65,13 +65,21 @@ export function synchronizer(store: Store, request = fetch) {
   async function read() {
     let count = 0,
       gap = false
+    let supported = prefixes
     for (let pages = 0; pages < 300; pages++) {
       const cursor = store.sync().cursor
-      const query = new URLSearchParams({ after: String(cursor), sources: prefixes })
-      const res = await request('http://127.0.0.1:17392/catalog?' + query, {
+      const query = new URLSearchParams({ after: String(cursor), sources: supported })
+      const options = {
         signal: AbortSignal.timeout(10000),
-        redirect: 'error',
-      })
+        redirect: 'error' as const,
+      }
+      let res = await request('http://127.0.0.1:17392/catalog?' + query, options)
+      if (res.status === 404 && supported === prefixes) {
+        await res.body?.cancel()
+        supported = prefixes.replace(sourcePrefixes.苏宁易购, '')
+        query.set('sources', supported)
+        res = await request('http://127.0.0.1:17392/catalog?' + query, options)
+      }
       if (!res.ok) throw Error('同步连接不可用')
       const data = page.parse(await res.json())
       if (data.last !== null && data.last < cursor) throw Error('远端记录发生变化，请检查版本')

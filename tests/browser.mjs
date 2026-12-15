@@ -1,5 +1,5 @@
 import { chromium } from 'playwright'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, mkdtemp } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -7,9 +7,10 @@ const external = process.env.BASE_URL
 const base = external || 'http://127.0.0.1:4978'
 const output = '.local/qa'
 await mkdir(output, { recursive: true })
+const state = external ? null : await mkdtemp(output + '/browser-')
 const serve = () =>
   spawn(process.execPath, ['dist/server.cjs'], {
-    env: { ...process.env, PORT: '4978', DATA_DIR: output + '/state-' + process.pid },
+    env: { ...process.env, PORT: '4978', DATA_DIR: state },
     stdio: 'inherit',
   })
 let child = !external ? serve() : null

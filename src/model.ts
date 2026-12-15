@@ -1,6 +1,6 @@
 import type { CheckoutCondition } from './check'
 
-export const sources = ['什么值得买', '逛丢', '小米商城', '华为商城', '当当'] as const
+export const sources = ['什么值得买', '逛丢', '小米商城', '华为商城', '当当', '苏宁易购'] as const
 export type Source = (typeof sources)[number]
 export const sourcePrefixes: Record<Source, string> = {
   什么值得买: 'z',
@@ -8,10 +8,11 @@ export const sourcePrefixes: Record<Source, string> = {
   小米商城: 'm',
   华为商城: 'h',
   当当: 'd',
+  苏宁易购: 's',
 }
-export const offerIdPattern = /^(?:[gzmd]\d{1,26}|h\d{4,22}-\d{4,22})$/
+export const offerIdPattern = /^(?:[gzmd]\d{1,26}|h\d{4,22}-\d{4,22}|s\d{10}-[1-9]\d{3,17})$/
 export function isOfficialStore(source: Source) {
-  return source === '小米商城' || source === '华为商城' || source === '当当'
+  return source === '小米商城' || source === '华为商城' || source === '当当' || source === '苏宁易购'
 }
 export const categories = [
   '数码家电',
@@ -65,7 +66,16 @@ export type Config = {
   priceHints?: boolean
   windows?: boolean
 }
-export const platforms = ['京东', '淘宝', '天猫', '拼多多', '小米商城', '华为商城', '当当'] as const
+export const platforms = [
+  '京东',
+  '淘宝',
+  '天猫',
+  '拼多多',
+  '小米商城',
+  '华为商城',
+  '当当',
+  '苏宁易购',
+] as const
 export type Account = {
   id: string
   platform: (typeof platforms)[number]

@@ -86,6 +86,16 @@ it('并发刷新只运行一次，来源独立，历史、目标和提醒互相�
       calls++
       if (s === '什么值得买') throw Error('离线')
       if (s === '当当') return extract(s, dang)
+      if (s === '苏宁易购')
+        return [
+          {
+            ...extract('小米商城', mi)[0],
+            source: s,
+            platform: s,
+            id: 's0000000000-12443556432',
+            url: 'https://product.suning.com/0000000000/12443556432.html',
+          },
+        ]
       if (s === '华为商城')
         return [
           {
@@ -101,7 +111,7 @@ it('并发刷新只运行一次，来源独立，历史、目标和提醒互相�
   })
   try {
     const [r] = await Promise.all([jobs.refresh(), jobs.refresh()])
-    expect(calls).toBe(5)
+    expect(calls).toBe(6)
     expect(r.filter((x) => x.error)).toHaveLength(1)
     const item = store.state().items.find((value) => value.source === '逛丢')!
     store.save(item.id, 900, null)

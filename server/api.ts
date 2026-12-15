@@ -492,7 +492,7 @@ export function createApp(
   })
   app.get('/api/history/:id', async (req) => store.history(z.object({ id: z.string() }).parse(req.params).id))
   app.post('/api/review/:id', async (req, reply) => {
-    const id = z.object({ id: z.string().regex(/^[gz]\d+$/) }).parse(req.params).id
+    const id = z.object({ id: z.string().regex(offerIdPattern) }).parse(req.params).id
     if (!store.watching(id)) return reply.code(404).send({ error: '请先关注这条优惠' })
     if (!(await jobs.review(id)))
       return reply.code(409).send({ error: '未获取新报价。请查看上次检查结果，稍后再试' })

@@ -98,7 +98,11 @@ function Card({
           {note && <p className="trackingNote">{note}</p>}
           <div className="meta">
             <span className="sourceMark" data-source={item.source}>
-              {{ 逛丢: '逛', 什么值得买: '值', 小米商城: '米', 华为商城: '华', 当当: '当' }[item.source]}
+              {
+                { 逛丢: '逛', 什么值得买: '值', 小米商城: '米', 华为商城: '华', 当当: '当', 苏宁易购: '苏' }[
+                  item.source
+                ]
+              }
             </span>
             {item.source}
             <span className="dot">·</span>

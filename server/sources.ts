@@ -2,6 +2,7 @@ import { load } from 'cheerio'
 import { platformName } from '../src/platform-catalog.ts'
 import { cents, sourcePrefixes, type Item, type Source } from '../src/model.ts'
 import { pullVmall } from './vmall.ts'
+import { pullSuning, suningHome, suningId, suningProduct } from './suning.ts'
 
 export const urls: Record<Source, string> = {
   什么值得买: 'https://www.smzdm.com/jingxuan/',
@@ -9,6 +10,7 @@ export const urls: Record<Source, string> = {
   小米商城: 'https://www.mi.com/shop',
   华为商城: 'https://www.vmall.com/index.html',
   当当: 'https://book.dangdang.com/',
+  苏宁易购: suningHome,
 }
 export type Offer = Omit<Item, 'firstSeen' | 'checked'>
 const productHosts: Record<string, string> = {
@@ -21,6 +23,7 @@ const productHosts: Record<string, string> = {
   'www.vmall.com': '华为商城',
   'item.vmall.com': '华为商城',
   'product.dangdang.com': '当当',
+  'product.suning.com': '苏宁易购',
 }
 export function productLink(value: string) {
   try {
@@ -38,12 +41,18 @@ export function productLink(value: string) {
       u.searchParams.getAll(name).length === 1 ? u.searchParams.get(name) : null
     let id: string | null | undefined
     let sku: string | null = null
+    let vendor: string | null = null
     if (host === 'www.mi.com') {
       id = /^\/shop\/buy(?:\/detail)?$/.test(u.pathname) ? queryId('product_id') : null
     } else if (host.endsWith('.jd.com')) {
       id = u.pathname.match(/^\/(?:product\/)?(\d+)\.html$/)?.[1]
     } else if (host === 'product.dangdang.com') {
       id = u.pathname.match(/^\/(\d{4,22})\.html$/)?.[1]
+    } else if (host === 'product.suning.com') {
+      const product = suningProduct(u)
+      if (!product) return null
+      id = product.id
+      vendor = product.vendor
     } else if (host === 'mobile.yangkeduo.com') {
       id = u.pathname === '/goods.html' ? queryId('goods_id') : null
     } else if (productHosts[host] === '华为商城') {
@@ -57,10 +66,17 @@ export function productLink(value: string) {
       id = queryId('id')
     }
     if (!id || !/^\d{4,22}$/.test(id)) return null
-    return { platform: productHosts[host], url: u.href, id, sku }
+    return { platform: productHosts[host], url: u.href, id, sku, vendor }
   } catch {
     return null
   }
+}
+export function officialOfferId(link: ReturnType<typeof productLink>) {
+  if (link?.platform === '小米商城') return 'm' + link.id
+  if (link?.platform === '华为商城' && link.sku) return 'h' + link.id + '-' + link.sku
+  if (link?.platform === '当当') return 'd' + link.id
+  if (link?.platform === '苏宁易购' && link.vendor) return suningId({ id: link.id, vendor: link.vendor })
+  return null
 }
 function link(value: string | undefined, base: string, hosts: RegExp) {
   if (!value) return null
@@ -143,7 +159,7 @@ function extractMi(html: string): Offer[] {
   })
   return [...found.values()].slice(0, 200)
 }
-export function extract(source: Exclude<Source, '华为商城'>, html: string): Offer[] {
+export function extract(source: Exclude<Source, '华为商城' | '苏宁易购'>, html: string): Offer[] {
   if (source === '小米商城') return extractMi(html)
   if (source === '当当') return extractDangdang(html)
   const $ = load(html),
@@ -248,8 +264,9 @@ function extractDangdang(html: string): Offer[] {
   return [...offers.values()].slice(0, 150)
 }
 export async function pull(source: Source) {
-  if (source === '华为商城') {
-    return (await pullVmall()).map((offer) => ({
+  if (source === '华为商城' || source === '苏宁易购') {
+    const offers = await (source === '华为商城' ? pullVmall() : pullSuning())
+    return offers.map((offer) => ({
       ...offer,
       source,
       platform: source,
