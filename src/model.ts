@@ -132,7 +132,7 @@ export type Entry = {
 }
 export const entryKinds = ['价保', '优惠券', '红包', '返券', '现金返利', '积分'] as const
 export type Feed = {
-  channels?: { jdUnion: boolean; pdd?: boolean; vip?: boolean }
+  channels?: { jdUnion: boolean; pdd?: boolean; vip?: boolean; wechatShop?: boolean }
   entries: Entry[]
   alarms: Alarm[]
   accounts: Account[]

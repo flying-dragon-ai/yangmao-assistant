@@ -39,6 +39,8 @@ import { DouyinProductPreview } from './DouyinProductPreview'
 import { douyinLink, type DouyinPreview } from './douyin-link'
 import { groupOffers } from './deal-groups'
 import { productLink } from './product-link'
+import { WechatPreview } from './WechatShop'
+import { wechatShopLink, type WechatShopPreview } from './wechat-shop'
 import './style.css'
 const importable =
   /^https:\/\/(?:(?:(?:www\.)?(?:smzdm|guangdiu|mi)\.com|(?:www|item)\.vmall\.com|product\.(?:dangdang|suning)\.com)\/|show\.maoyan\.com\/qqw\/detail\?)/i
@@ -178,6 +180,7 @@ function App() {
   const [importing, importBusy] = useState(false)
   const [dewu, setDewu] = useState<{ input: string; product: DewuPreview }>()
   const [douyin, setDouyin] = useState<{ input: string; product: DouyinPreview }>()
+  const [wechat, setWechat] = useState<{ input: string; product: WechatShopPreview }>()
   const [message, toast] = useState('')
   const timer = useRef<number>(0)
   const latestNotice = useRef<number | undefined>(undefined)
@@ -285,6 +288,14 @@ function App() {
         setDouyin({ input, product: await api<DouyinPreview>('douyin/preview', 'POST', { url: input }) })
         return
       }
+      if (wechatShopLink(input)) {
+        setWechat(undefined)
+        setWechat({
+          input,
+          product: await api<WechatShopPreview>('wechat-shop/preview', 'POST', { url: input }),
+        })
+        return
+      }
       const { id } = await api<{ id: string }>('articles/import', 'POST', { url: input })
       reset()
       await reload()
@@ -342,10 +353,16 @@ function App() {
   const lastRun = feed?.runs.find((x) => !x.error)
   const dewuInput = !!dewuShare(q.trim())
   const douyinInput = !!douyinLink(q.trim())
+  const wechatInput = !!wechatShopLink(q.trim())
   const canReadLink =
-    dewuInput || douyinInput || importable.test(q.trim()) || productLink(q)?.platform === '大麦'
+    dewuInput ||
+    douyinInput ||
+    wechatInput ||
+    importable.test(q.trim()) ||
+    productLink(q)?.platform === '大麦'
   const dewuProduct = page === 0 && dewu?.input === q.trim() ? dewu.product : undefined
   const douyinProduct = page === 0 && douyin?.input === q.trim() ? douyin.product : undefined
+  const wechatProduct = page === 0 && wechat?.input === q.trim() ? wechat.product : undefined
   return (
     <div className="shell">
       {mobile && <button className="shade" aria-label="收起导航" onClick={() => menu(false)} />}
@@ -514,11 +531,14 @@ function App() {
                       ? '查看得物商品'
                       : douyinInput
                         ? '查看抖音商品'
-                        : '读取优惠原文'}
+                        : wechatInput
+                          ? '查看微信小店商品'
+                          : '读取优惠原文'}
                 </Button>
               )}
               {dewuProduct && <DewuProductPreview product={dewuProduct} />}
               {douyinProduct && <DouyinProductPreview product={douyinProduct} />}
+              {wechatProduct && <WechatPreview key={wechatProduct.checked} item={wechatProduct} />}
               {showFilters && (
                 <div className="extra">
                   <label>
@@ -606,7 +626,7 @@ function App() {
                     <div className="skeleton" key={i} />
                   ))}
                 </div>
-              ) : dewuProduct || douyinProduct ? null : (
+              ) : dewuProduct || douyinProduct || wechatProduct ? null : (
                 <div className="empty panel">
                   <Inbox size={34} />
                   <h2>

@@ -42,6 +42,8 @@ import { cloudWatchSync } from './cloud-watch.ts'
 import { publicWatchIdPattern, publicWatchLimit } from '../src/cloud-watch.ts'
 import { bookListing, readBookQuote } from './book-compare.ts'
 import { readDamaiDetail } from './damai.ts'
+import { wechatProductId, wechatShopLink } from '../src/wechat-shop.ts'
+import { previewWechatShop, queryWechatShop } from './wechat-shop.ts'
 
 export function createApp(
   file: string,
@@ -60,6 +62,7 @@ export function createApp(
     cloudWatchRequest?: typeof fetch
     bookRequest?: typeof fetch
     damaiRequest?: typeof fetch
+    wechatRequest?: typeof fetch
   } = {},
 ) {
   const app = Fastify({ bodyLimit: 16384, logger: false })
@@ -191,6 +194,7 @@ export function createApp(
       : null,
   )
   const pddClient = process.env.YANGMAO_PDD_CLIENT_ID
+  const wechatToken = process.env.YANGMAO_WECHAT_SHOP_ACCESS_TOKEN?.trim()
   const pddSecret = process.env.YANGMAO_PDD_CLIENT_SECRET
   const pddPid = process.env.YANGMAO_PDD_PID
   const vipKey = process.env.YANGMAO_VIP_APP_KEY
@@ -208,7 +212,7 @@ export function createApp(
       ...state,
       accounts: state.accounts.map((a) => ({ ...a, identityAvailable: identityAvailable(a) })),
       ...jobs.summary(),
-      channels: { jdUnion: union.enabled, pdd: !!pddQuery, vip: vip.enabled },
+      channels: { jdUnion: union.enabled, pdd: !!pddQuery, vip: vip.enabled, wechatShop: !!wechatToken },
     }
   })
   app.post('/api/jd-union/:id', async (req, reply) => {
@@ -314,6 +318,38 @@ export function createApp(
   let nextDewu = 0
   let douyinBusy = false
   let nextDouyin = 0
+  let wechatBusy = false
+  let wechatNext = 0
+  app.post('/api/wechat-shop/preview', async (req, reply) => {
+    const { url } = z.object({ url: z.string().trim().max(4096) }).parse(req.body)
+    if (!wechatShopLink(url)) return reply.code(400).send({ error: '请粘贴微信小店官方商品短链' })
+    if (wechatBusy || Date.now() < wechatNext)
+      return reply.code(429).send({ error: '正在读取或刚读取过，请稍后再试' })
+    wechatBusy = true
+    wechatNext = Date.now() + 1000
+    try {
+      return await previewWechatShop(url, options.wechatRequest)
+    } finally {
+      wechatBusy = false
+    }
+  })
+  let quotingWechat = false
+  let wechatQuoteNext = 0
+  app.post('/api/wechat-shop/quote', async (req, reply) => {
+    if (!wechatToken) return reply.code(503).send({ error: '本机未配置微信小店商家授权' })
+    const { id } = z.object({ id: z.string().trim().regex(wechatProductId) }).parse(req.body)
+    if (quotingWechat || Date.now() < wechatQuoteNext)
+      return reply.code(429).send({ error: '刚发起过查询，请稍后再试' })
+    quotingWechat = true
+    wechatQuoteNext = Date.now() + 2000
+    try {
+      return { quote: await queryWechatShop(wechatToken, id, options.wechatRequest) }
+    } catch {
+      return reply.code(503).send({ error: '微信小店查询失败，请核对授权凭证、商品归属及权限' })
+    } finally {
+      quotingWechat = false
+    }
+  })
   const douyinKey = process.env.YANGMAO_DOUYIN_APP_KEY
   const douyinSecret = process.env.YANGMAO_DOUYIN_APP_SECRET
   const douyinToken = process.env.YANGMAO_DOUYIN_ACCESS_TOKEN

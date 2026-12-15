@@ -6,6 +6,7 @@ import { Button } from './components/ui/button'
 import { PlatformCoverage } from './PlatformCoverage'
 import { WebhookInbox } from './WebhookInbox'
 import { notificationChannels } from './notification'
+import { WechatQuoteLookup } from './WechatShop'
 export type Update = (op: () => Promise<unknown>, msg: string) => Promise<boolean>
 export function Settings({ feed, update }: { feed: Feed; update: Update }) {
   const [cfg, set] = useState<Config>(feed.config)
@@ -160,6 +161,7 @@ export function Settings({ feed, update }: { feed: Feed; update: Update }) {
         </Button>
       </section>
       <PlatformCoverage items={feed.items} />
+      {feed.channels?.wechatShop && <WechatQuoteLookup />}
     </div>
   )
 }

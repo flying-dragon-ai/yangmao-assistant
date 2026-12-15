@@ -231,6 +231,26 @@ export const acceptance: Partial<Record<Platform, Partial<Record<Step, Evidence>
       'https://www.kuaishou.com/help/feedback/2772?categoryId=hot',
     ),
   },
+  微信小店: {
+    discovery: evidence(
+      '部分验证',
+      '微信小店官方 H5 分享页',
+      '可按分享链接核对商品标题、店铺、口令和下架状态。',
+      'https://store.weixin.qq.com/shop/a/DXaqdB1iBmYfGcH',
+    ),
+    jump: evidence(
+      '部分验证',
+      '微信小店官方页',
+      '已验证浏览器能打开官方页并获取商品口令，手机微信内的最终商品页待复核。',
+      'https://store.weixin.qq.com/chengzhang/webdoc/wiki/7610/51d6647cc40d2077/growth_center_platform_notice',
+    ),
+    checkout: evidence(
+      '待授权',
+      '微信小店开放平台与买家结算页',
+      '商家授权接口可查询对应店铺的规格售价。买家优惠、配送和结算需在微信核对。',
+      'https://developers.weixin.qq.com/doc/store/shop/API/channels-shop-product/shop/api_getproduct.html',
+    ),
+  },
   美团外卖: {
     discovery: evidence(
       '实测可用',
