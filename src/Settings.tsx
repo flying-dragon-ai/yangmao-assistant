@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Check, AlertCircle, Bell, ChevronRight } from 'lucide-react'
 import { api, stamp } from './api'
 import { type Feed, type Config, type Notice } from './model'
@@ -10,6 +10,22 @@ export type Update = (op: () => Promise<unknown>, msg: string) => Promise<boolea
 export function Settings({ feed, update }: { feed: Feed; update: Update }) {
   const [cfg, set] = useState<Config>(feed.config)
   const [words, edit] = useState((feed.config.keywords || []).join('，'))
+  const [pendingStops, setPendingStops] = useState<number>(0)
+  useEffect(() => {
+    let live = true
+    const read = () =>
+      void api<unknown[]>('tracking/cloud')
+        .then((rows) => {
+          if (live) setPendingStops(rows.length)
+        })
+        .catch(() => {})
+    read()
+    const timer = window.setInterval(read, 15000)
+    return () => {
+      live = false
+      clearInterval(timer)
+    }
+  }, [])
   return (
     <div className="panels">
       <section className="panel">
@@ -82,6 +98,7 @@ export function Settings({ feed, update }: { feed: Feed; update: Update }) {
             ? '最近导入 ' + stamp(feed.sync.updated) + ' · 批次 ' + feed.sync.cursor
             : '需先在本机启动私有隧道，仅接收公开商品数据。'}
         </p>
+        {pendingStops > 0 && <p>还有 {pendingStops} 条定向追踪等待云端停止，私有隧道恢复后自动重试。</p>}
         <Button
           variant="outline"
           className="mr-2"

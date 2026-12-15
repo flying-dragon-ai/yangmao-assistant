@@ -1,4 +1,4 @@
-import { useState, useEffect, lazy, Suspense } from 'react'
+import { useState, useEffect, useCallback, lazy, Suspense } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { X, ExternalLink, Heart, TrendingDown, Info, ImageOff } from 'lucide-react'
 import { api, stamp } from './api'
@@ -17,6 +17,7 @@ import { Check } from './ManualCheck'
 import { VipQuote } from './VipQuote'
 import { canVerifyProduct } from './deal-groups'
 import { Button } from './components/ui/button'
+import { CloudWatch } from './CloudWatch'
 const Trend = lazy(() => import('./Trend'))
 export function Photo({ item }: { item: Item }) {
   const [broken, set] = useState(false)
@@ -129,11 +130,12 @@ export function Detail({
   }
   const [issue, setIssue] = useState('')
   const [when, alarm] = useState('')
-  useEffect(() => {
+  const refreshHistory = useCallback(() => {
     api<Point[]>('history/' + item.id)
       .then(setPoints)
       .catch(() => setIssue('无法读取价格记录'))
-  }, [item.id, item.checked])
+  }, [item.id])
+  useEffect(refreshHistory, [refreshHistory, item.checked])
   async function save() {
     const value = target.trim() ? cents(target) : null
     if (target.trim() && !value) {
@@ -397,6 +399,9 @@ export function Detail({
                         ? '回查同规格商城标价'
                         : '回查原文报价'}
                 </Button>
+              )}
+              {watch && item.source === '苏宁易购' && (
+                <CloudWatch id={item.id} historyChanged={refreshHistory} />
               )}
               {issue && <p className="error">{issue}</p>}
             </section>

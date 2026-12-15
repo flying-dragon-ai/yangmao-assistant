@@ -5,6 +5,7 @@ import { sources, sourcePrefixes } from '../src/model.ts'
 import { pull } from './sources.ts'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { publicWatches } from './public-watch.ts'
 const dir = process.env.DATA_DIR || '.local/cloud'
 mkdirSync(dir, { recursive: true })
 const db = new DatabaseSync(join(dir, 'catalog.sqlite'))
@@ -16,6 +17,7 @@ db.exec(`PRAGMA journal_mode=WAL;
  INSERT OR IGNORE INTO retention VALUES(1,0);
  UPDATE retention SET expiredThrough=max(expiredThrough,coalesce(
    (SELECT min(seq)-1 FROM events), (SELECT seq FROM sqlite_sequence WHERE name='events'), 0)) WHERE id=1;`)
+const publicWatch = publicWatches(db)
 const stats = () => db.prepare('select * from logs order by source').all()
 const summary = () =>
   db
@@ -74,6 +76,13 @@ const server = createServer((req, res) => {
   res.setHeader('Content-Type', 'application/json; charset=utf-8')
   res.setHeader('Cache-Control', 'no-store')
   const [path, search] = String(req.url).split('?')
+  try {
+    if (publicWatch.routes(req, res, path, search)) return
+  } catch {
+    res.statusCode = 503
+    res.end('{}')
+    return
+  }
   if (req.method === 'GET' && path === '/health') {
     res.end(JSON.stringify({ app: 'yangmao-catalog', busy, stats: stats(), ...summary() }))
     return
@@ -121,7 +130,10 @@ server.listen(
   Number(process.env.PORT || 17391),
   process.env.COLLECTOR_CONTAINER === '1' ? '0.0.0.0' : '127.0.0.1',
 )
-const collect = () => refresh().catch((e) => console.error('采集失败', e.message))
+const collect = () => {
+  void publicWatch.refresh().catch(() => console.error('公开商品定向采集失败'))
+  void refresh().catch((e) => console.error('采集失败', e.message))
+}
 const timer = setInterval(collect, 60000)
 void collect()
 process.once('SIGTERM', () => {

@@ -101,7 +101,7 @@ async function responseText(url: string, accept: string, limit: number, request:
   return Buffer.concat(chunks).toString('utf8')
 }
 
-async function pullPrices(products: Product[], request: typeof fetch) {
+export async function pullSuningPrices(products: Product[], request = fetch) {
   const items = products.map((item) => item.id.padStart(18, '0')).join(',')
   const vendors = products.map((item) => item.vendor).join(',')
   // This fixed region is the Shanghai selection observed on the public homepage.
@@ -112,7 +112,7 @@ async function pullPrices(products: Product[], request: typeof fetch) {
 export async function pullSuning(request = fetch) {
   const cards = suningCards(await responseText(suningHome, 'text/html', 4_000_000, request))
   if (!cards.length) throw Error('未找到苏宁易购首页的公开商品')
-  const prices = await pullPrices(cards, request)
+  const prices = await pullSuningPrices(cards, request)
   const offers = cards.flatMap(({ vendor, id, ...card }) => {
     const key = suningId({ vendor, id })
     const current = prices.get(key)
@@ -125,7 +125,7 @@ export async function pullSuning(request = fetch) {
 export async function recheckSuning<T extends { id: string; url: string }>(item: T, request = fetch) {
   const product = suningProduct(new URL(item.url))
   if (!product || suningId(product) !== item.id) throw Error('来源商品或店铺编号不一致')
-  const current = (await pullPrices([product], request)).get(item.id)
+  const current = (await pullSuningPrices([product], request)).get(item.id)
   if (!current) throw Error('来源当前没有该商品的上海公开报价，保留上次报价')
   return { ...item, ...current }
 }

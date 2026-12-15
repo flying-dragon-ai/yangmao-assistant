@@ -52,6 +52,13 @@ export function openStore(
  CREATE TABLE IF NOT EXISTS public_campaigns(id INTEGER PRIMARY KEY CHECK(id=1), checked INTEGER NOT NULL, detail TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS sync(id INTEGER PRIMARY KEY CHECK(id=1),cursor INTEGER,updated INTEGER);
  CREATE TABLE IF NOT EXISTS sync_gap(id INTEGER PRIMARY KEY CHECK(id=1), through INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS cloud_watch(
+   id TEXT PRIMARY KEY REFERENCES items(id), version TEXT NOT NULL, desired INTEGER NOT NULL,
+   applied INTEGER NOT NULL, cursor INTEGER NOT NULL, checked INTEGER, error TEXT
+ );
+ CREATE TABLE IF NOT EXISTS cloud_watch_prices(
+   id TEXT NOT NULL REFERENCES items(id), time INTEGER NOT NULL, price INTEGER NOT NULL, PRIMARY KEY(id,time)
+ );
  CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, platform TEXT, name TEXT, bucket TEXT, paused INTEGER, UNIQUE(platform,name));
  CREATE TABLE IF NOT EXISTS account_identity(
    account TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, state TEXT NOT NULL, checked INTEGER NOT NULL
@@ -496,7 +503,64 @@ export function openStore(
     state,
     sync,
     noteSyncGap,
-    history: (id: string) => rows<Point>(sql`SELECT time,price FROM prices WHERE id=${id} ORDER BY time`),
+    history: (id: string) =>
+      rows<Point>(sql`
+      SELECT time,price FROM prices WHERE id=${id}
+      UNION ALL SELECT c.time,c.price FROM cloud_watch_prices c WHERE c.id=${id}
+        AND NOT EXISTS (SELECT 1 FROM prices p WHERE p.id=c.id AND p.time=c.time)
+      ORDER BY time
+    `),
+    cloudWatchRows: () =>
+      rows<{
+        id: string
+        version: string
+        desired: number
+        applied: number
+        cursor: number
+        checked: number | null
+        error: string | null
+      }>(sql`SELECT * FROM cloud_watch ORDER BY desired,id`),
+    setCloudWatch(id: string, desired: boolean) {
+      if (desired)
+        execute(sql`INSERT INTO cloud_watch VALUES(${id},${randomUUID()},1,0,0,NULL,NULL)
+          ON CONFLICT(id) DO UPDATE SET version=excluded.version,desired=1,applied=0,error=NULL
+          WHERE cloud_watch.desired=0`)
+      else
+        execute(
+          sql`UPDATE cloud_watch SET version=${randomUUID()},desired=0,error=NULL WHERE id=${id} AND desired=1`,
+        )
+    },
+    markCloudWatch(id: string, version: string, applied: boolean, error: string | null) {
+      execute(sql`UPDATE cloud_watch SET applied=${Number(applied)},error=${error}
+        WHERE id=${id} AND version=${version}`)
+    },
+    removeCloudWatch(id: string, version: string) {
+      execute(sql`DELETE FROM cloud_watch WHERE id=${id} AND version=${version} AND desired=0`)
+    },
+    recordCloudWatch(
+      id: string,
+      version: string,
+      checked: number | null,
+      error: string | null,
+      points: Point[],
+    ) {
+      return tx(() => {
+        if (
+          !execute(sql`UPDATE cloud_watch SET applied=1,checked=${checked},error=${error},
+          cursor=max(cursor,${points.at(-1)?.time ?? 0}) WHERE id=${id} AND version=${version} AND desired=1`)
+            .changes
+        )
+          return 0
+        let count = 0
+        for (const point of points)
+          count += Number(
+            execute(sql`
+          INSERT OR IGNORE INTO cloud_watch_prices VALUES(${id},${point.time},${point.price})
+        `).changes,
+          )
+        return count
+      })
+    },
     save: (id: string, target: number | null, product: string | null, verify?: boolean) => {
       const item = get(id)
       if (!item) throw new Error('商品不存在')
@@ -515,7 +579,13 @@ export function openStore(
         }
       })
     },
-    remove: (id: string) => execute(sql`DELETE FROM tracking WHERE id=${id}`),
+    remove: (id: string) =>
+      tx(() => {
+        execute(
+          sql`UPDATE cloud_watch SET version=${randomUUID()},desired=0,error=NULL WHERE id=${id} AND desired=1`,
+        )
+        return execute(sql`DELETE FROM tracking WHERE id=${id}`)
+      }),
     seen: () => execute(sql`UPDATE notices SET seen=1`),
     configure: (config: Config) =>
       execute(sql`INSERT OR REPLACE INTO config VALUES(1,${JSON.stringify(config)})`),

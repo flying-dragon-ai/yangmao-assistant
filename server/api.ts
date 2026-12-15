@@ -37,6 +37,8 @@ import { canVerifyProduct } from '../src/deal-groups.ts'
 import { localScreenshots } from './screenshots.ts'
 import { screenshotLimit } from '../src/evidence.ts'
 import { meituanCampaigns } from './meituan-campaigns.ts'
+import { cloudWatchSync } from './cloud-watch.ts'
+import { publicWatchIdPattern, publicWatchLimit } from '../src/cloud-watch.ts'
 
 export function createApp(
   file: string,
@@ -52,6 +54,7 @@ export function createApp(
     douyinRequest?: typeof fetch
     webhookRequest?: typeof fetch
     campaignRequest?: typeof fetch
+    cloudWatchRequest?: typeof fetch
   } = {},
 ) {
   const app = Fastify({ bodyLimit: 16384, logger: false })
@@ -67,6 +70,8 @@ export function createApp(
     webhookSender(channels[name].target, store.noticeOutbox(name), options.webhookRequest),
   )
   const sync = synchronizer(store)
+  const cloudWatch = cloudWatchSync(store, options.cloudWatchRequest)
+  const resumeCloudWatch = () => void cloudWatch.sync().catch(() => console.error('云端定向追踪同步失败'))
   const jobs = scheduler(store, options.fetcher, sync)
   const openAccount = options.openAccount ?? openProfile
   const purchase = purchases(store, openAccount, dirname(file), options.purchaseClock)
@@ -97,7 +102,10 @@ export function createApp(
       console.error('本机运行记录或截图清理失败')
     }
   }
-  app.addHook('onReady', async () => prune())
+  app.addHook('onReady', async () => {
+    prune()
+    resumeCloudWatch()
+  })
   const retentionTimer = setInterval(prune, 60 * 60_000)
   retentionTimer.unref()
   app.addHook('onClose', async () => {
@@ -105,6 +113,7 @@ export function createApp(
     clearTimeout(timer)
     timer = undefined
     await jobs.stop()
+    await cloudWatch.stop()
     await Promise.all(senders.map((sender) => sender.stop()))
     store.close()
   })
@@ -617,10 +626,36 @@ export function createApp(
   })
   app.post('/api/sync', async (_req, reply) => {
     try {
+      resumeCloudWatch()
       return await sync()
     } catch {
       return reply.code(503).send({ error: '未能同步，请检查私有隧道与采集服务' })
     }
+  })
+  const cloudWatchId = z.object({ id: z.string().regex(publicWatchIdPattern) })
+  app.get('/api/tracking/cloud', async () =>
+    store
+      .cloudWatchRows()
+      .filter((row) => !row.desired)
+      .map((row) => ({ id: row.id, error: row.error })),
+  )
+  app.get('/api/tracking/:id/cloud', async (req) => cloudWatch.status(cloudWatchId.parse(req.params).id))
+  app.put('/api/tracking/:id/cloud', async (req, reply) => {
+    const { id } = cloudWatchId.parse(req.params)
+    if (!store.watching(id) || store.get(id)?.source !== '苏宁易购')
+      return reply.code(404).send({ error: '请先关注苏宁易购的公开商品' })
+    const active = store.cloudWatchRows().filter((row) => row.desired)
+    if (active.length >= publicWatchLimit && !active.some((row) => row.id === id))
+      return reply.code(409).send({ error: '云端追踪已达到数量上限' })
+    store.setCloudWatch(id, true)
+    resumeCloudWatch()
+    return cloudWatch.status(id)
+  })
+  app.delete('/api/tracking/:id/cloud', async (req) => {
+    const { id } = cloudWatchId.parse(req.params)
+    store.setCloudWatch(id, false)
+    resumeCloudWatch()
+    return cloudWatch.status(id)
   })
   app.get('/api/history/:id', async (req) => store.history(z.object({ id: z.string() }).parse(req.params).id))
   app.post('/api/review/:id', async (req, reply) => {
@@ -676,6 +711,7 @@ export function createApp(
   })
   app.delete('/api/tracking/:id', async (req) => {
     store.remove(z.object({ id: z.string() }).parse(req.params).id)
+    resumeCloudWatch()
     return { ok: true }
   })
   app.put('/api/config', async (req) => {
