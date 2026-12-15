@@ -22,11 +22,13 @@ import {
   type Point,
 } from '../src/model.ts'
 import type { Offer } from './sources.ts'
+import type { WebhookEvent } from '../src/notification.ts'
+import { webhookOutbox } from './webhook.ts'
 import type { PurchaseReview } from '../src/purchase.ts'
 import type { ProtectionCase, ProtectionOutcome, ProtectionRequest } from '../src/protection.ts'
 
 const dialect = new SQLiteSyncDialect()
-export function openStore(path: string) {
+export function openStore(path: string, webhookTarget?: string) {
   const db = new DatabaseSync(path)
   db.exec(`PRAGMA busy_timeout=3000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
  CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, source TEXT NOT NULL, title TEXT, platform TEXT, category TEXT, price INTEGER NOT NULL CHECK (price > 0), offer TEXT, url TEXT, buy TEXT, image TEXT, checked INTEGER, firstSeen INTEGER);
@@ -80,6 +82,7 @@ export function openStore(path: string) {
       DROP TABLE entries_before_metadata;
       CREATE UNIQUE INDEX entries_identity ON entries(platform, kind, label, coalesce(account, ''));`)
   })
+  const outbox = webhookOutbox(db, webhookTarget)
   function prepare(q: SQL) {
     const { sql: text, params } = dialect.sqlToQuery(q)
     return { stmt: db.prepare(text), args: params as SQLInputValue[] }
@@ -111,12 +114,16 @@ export function openStore(path: string) {
   type CheckoutWatch = { scope: string; target: number; lastObserved: number; low: number | null }
   const checkoutWatch = (id: string) =>
     rows<CheckoutWatch>(sql`SELECT * FROM checkout_watches WHERE deal=${id}`)[0]
-  function notify(title: string, body: string, deal: string | null = null) {
+  function notify(title: string, body: string, deal: string | null = null, event?: WebhookEvent) {
     const time = Date.now()
-    const result = execute(
-      sql`insert into notices(title,body,deal,time) values (${title},${body},${deal},${time})`,
-    )
-    return { id: Number(result.lastInsertRowid), title, body, deal, time, seen: false }
+    function save() {
+      const result = execute(
+        sql`INSERT INTO notices(title,body,deal,time) VALUES (${title},${body},${deal},${time})`,
+      )
+      if (event) outbox.enqueue(event, time)
+      return { id: Number(result.lastInsertRowid), title, body, deal, time, seen: false }
+    }
+    return event && webhookTarget && !db.isTransaction ? tx(save) : save()
   }
   function record(
     source: Source,
@@ -145,6 +152,7 @@ export function openStore(path: string) {
               '订阅更新 · ' + keyword,
               x.platform + ' · ' + x.title + ' · 来源报价 ¥' + yuan(x.price),
               x.id,
+              'subscription',
             )
           if (
             previous &&
@@ -156,6 +164,7 @@ export function openStore(path: string) {
               '来源报价下降 · 待核价',
               x.title + ' · ¥' + yuan(previous.price) + ' → ¥' + yuan(x.price) + '，以商城实际结算为准。',
               x.id,
+              'source-drop',
             )
           }
         }
@@ -234,6 +243,7 @@ export function openStore(path: string) {
     expires INTEGER NOT NULL, notified INTEGER NOT NULL DEFAULT 0
   );`)
   return {
+    outbox,
     protectionCases: () =>
       rows<CaseRow>(sql`SELECT * FROM protection_cases ORDER BY id DESC`).map((row) => ({
         ...row,
@@ -341,7 +351,7 @@ export function openStore(path: string) {
         for (const a of rows<Alarm>(sql`SELECT * FROM alarms WHERE state='pending' AND due<=${now}`)) {
           const missed = now - a.due > 60000
           if (!missed) {
-            notify('开抢时间到了', get(a.deal).title + ' · 请在商城确认价格与库存。', a.deal)
+            notify('开抢时间到了', get(a.deal).title + ' · 请在商城确认价格与库存。', a.deal, 'sale-reminder')
             sent++
           }
           execute(sql`UPDATE alarms SET state=${missed ? 'missed' : 'sent'} WHERE deal=${a.deal}`)
@@ -360,7 +370,12 @@ export function openStore(path: string) {
             timeZone: 'Asia/Shanghai',
             hour12: false,
           })
-          notify('优惠券将到期', entry.platform + ' · ' + entry.label + ' · ' + deadline + ' 到期')
+          notify(
+            '优惠券将到期',
+            entry.platform + ' · ' + entry.label + ' · ' + deadline + ' 到期',
+            null,
+            'coupon-expiry',
+          )
           sent++
         }
         return sent
@@ -413,6 +428,7 @@ export function openStore(path: string) {
           title,
           `¥${yuan(due)} · ${statement.variant} × ${statement.quantity} · ${statement.region} · 用户已对照结算页`,
           deal,
+          low === null ? 'checkout-target' : 'checkout-low',
         )
       }),
     clearCheckoutWatch: (id: string) => execute(sql`DELETE FROM checkout_watches WHERE deal=${id}`),

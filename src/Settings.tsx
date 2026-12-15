@@ -4,6 +4,7 @@ import { api, stamp } from './api'
 import { type Feed, type Config, type Notice } from './model'
 import { Button } from './components/ui/button'
 import { PlatformCoverage } from './PlatformCoverage'
+import { WebhookInbox } from './WebhookInbox'
 export type Update = (op: () => Promise<unknown>, msg: string) => Promise<boolean>
 export function Settings({ feed, update }: { feed: Feed; update: Update }) {
   const [cfg, set] = useState<Config>(feed.config)
@@ -150,6 +151,7 @@ export function Inbox({ feed, update, open }: { feed: Feed; update: Update; open
           全部已读
         </Button>
       </div>
+      <WebhookInbox update={update} />
       {!feed.notices.length && (
         <div className="empty">
           <Bell />

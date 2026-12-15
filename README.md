@@ -38,6 +38,7 @@ pnpm dev
 | `BASE_URL=http://127.0.0.1:4978 node tests/suning.mjs` | 对使用独立测试库的实例核对苏宁原商品或登录转向，并测试收藏和公开报价历史 |
 | `BASE_URL=http://127.0.0.1:4981 node tests/vip.mjs` | 在已收录逛丢唯品会优惠的独立测试实例中核对定位原商品、关注和来源报价历史 |
 | `node tests/dewu.mjs` | 用 Chrome 测试本机版的移动布局，实测解析真实得物商品短链并查看公开资料 |
+| `node tests/webhook.mjs` | 构建后使用 Chrome、OpenSSL 和本机回环 HTTPS 接收端，验证关页送达、失败重试及重启续发 |
 | `node scripts/cloud-build.mjs` 后 `node tests/cloud-catalog.mjs` | 用独立数据库检查新旧客户端的云端目录兼容，不需要连接 ECS |
 | `node scripts/cloud-build.mjs` 后 `node tests/cloud-retention.mjs` | 用隔离数据库验证 30 天清理、全部过期、分页中断续传及缺口提醒去重 |
 | `node scripts/test-clean.mjs` | 在 .local 的新目录中从缓存安装锁定依赖并重新构建 |
@@ -54,6 +55,8 @@ pnpm dev
 - 唯品会支持从部分逛丢推广入口定位官方原商品，并通过独立账号打开。商品页可能需要登录。配置拥有 `getByGoodsIds` 权限的本机 `YANGMAO_VIP_APP_KEY` 和 `YANGMAO_VIP_APP_SECRET` 后，已绑定商品的关注详情可手动查询联盟参考价。真实应用授权待联调。联盟价独立显示，现有报价历史和个人到手价记录各自保留。 [唯品会联盟](https://union.vip.com/login)
 - 抖音精选联盟查询使用本机 `YANGMAO_DOUYIN_APP_KEY`、`YANGMAO_DOUYIN_APP_SECRET` 和拥有 `buyin.kolProductsDetail` 权限的达人或抖客 `YANGMAO_DOUYIN_ACCESS_TOKEN`。有可用券后价时单独展示。未配置时仍能核对官方链接里的商品编号。真实授权尚待联调。 [抖店开放平台](https://op.jinritemai.com/docs/api-docs/61/2866)
 - 系统设置的“平台覆盖与验收”显示 29 个计划平台。每项已核对的能力可展开查看渠道、日期和证据。得物普通竞价交易的市场差价规则已标注。 [得物用户协议](https://dewu.com/usage)
+- 通用 Webhook 默认关闭。在本机进程设置 `YANGMAO_WEBHOOK_URL` 为自己的 HTTPS 接收地址后重启，在消息中心展开“Webhook 送达记录”发送测试。支持订阅命中、来源降价、结算复核达标或新低、开抢和优惠券到期。仅发送通用标题、事件类型、时间和消息 ID。关页后本机服务继续发送，失败记录可手动重试。没有浏览器端的凭证输入。
+- 接收端处理 JSON `POST`，可用 `Idempotency-Key` 去重。配置 `YANGMAO_WEBHOOK_SECRET` 时，`X-Yangmao-Signature` 为 `sha256=` 加原始请求体的 HMAC-SHA256 十六进制值。网络失败、HTTP 408、429 和 5xx 按间隔重试，最多尝试四次。接收地址变更后，旧地址的未送达记录留在原接收地址队列。
 - 台账按兑现日期和平台、账号、品类统计。给已在平台券包核对的优惠券登记到期时间后，本机会在到期前一天发送站内消息。
 - 京东账号可直接打开官方券包和价保页面。价保台账可按本机订单别名登记申请，上一笔结果未明时暂停追加。确认平台允许追加后，系统按相对已申请总差额的增量登记。现金到账、返券和积分分别记账。
 - 开抢提醒送达后 15 分钟内可复核本次购买。记录要来自开抢后的结算页并保持在最近 5 分钟内。确认窗口最长 3 分钟，库存由用户核对。确认成功后打开独立账号的原商品页。平台创单和支付仍在商城操作。
