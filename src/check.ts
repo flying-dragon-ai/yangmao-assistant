@@ -1,0 +1,65 @@
+export type Breakdown = {
+  quantity: number
+  subtotal: number
+  discount: number
+  freight: number
+  extra: number
+  due: number
+}
+export type Statement = Breakdown & {
+  deal: string
+  shop: string
+  variant: string
+  region: string
+  account: string
+  product: string
+}
+export type CheckoutCondition = Pick<
+  Statement,
+  'product' | 'shop' | 'variant' | 'region' | 'account' | 'quantity'
+>
+export type CheckoutEvidence = { observed: number; source: 'confirmed-checkout' }
+export type Receipt = Statement & { time: number; id: number; evidence?: CheckoutEvidence }
+export function audit(input: Breakdown) {
+  const { quantity, subtotal, discount, freight, extra, due } = input
+  if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 9999) return null
+  if (
+    ![subtotal, discount, freight, extra, due].every(
+      (x) => Number.isSafeInteger(x) && x >= 0 && x <= 999999999,
+    )
+  )
+    return null
+  if (subtotal <= 0 || discount > subtotal + freight + extra) return null
+  const amount = subtotal + freight + extra - discount
+  return { amount, match: amount === due }
+}
+function productIdentity(value: string) {
+  try {
+    const url = new URL(value)
+    return [
+      url.origin,
+      url.pathname,
+      ...['id', 'goods_id', 'skuId'].map((k) => url.searchParams.get(k)),
+    ].join('|')
+  } catch {
+    return null
+  }
+}
+export function checkoutCondition(input: CheckoutCondition): CheckoutCondition {
+  const { product, shop, variant, region, account, quantity } = input
+  return { product, shop, variant, region, account, quantity }
+}
+export function sameProduct(a: string, b: string) {
+  const identity = productIdentity(a)
+  return identity !== null && identity === productIdentity(b)
+}
+export function comparable(a: CheckoutCondition, b: CheckoutCondition) {
+  return (
+    sameProduct(a.product, b.product) &&
+    a.shop === b.shop &&
+    a.variant === b.variant &&
+    a.region === b.region &&
+    a.account === b.account &&
+    a.quantity === b.quantity
+  )
+}

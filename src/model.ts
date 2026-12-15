@@ -1,0 +1,105 @@
+import type { CheckoutCondition } from './check'
+
+export const sources = ['什么值得买', '逛丢'] as const
+export type Source = (typeof sources)[number]
+export const categories = [
+  '数码家电',
+  '日用家居',
+  '食品生鲜',
+  '美妆个护',
+  '服饰运动',
+  '母婴玩具',
+  '其他',
+] as const
+export type Item = {
+  id: string
+  source: Source
+  title: string
+  platform: string
+  category: string
+  price: number
+  offer: string
+  url: string
+  buy: string | null
+  image: string | null
+  checked: number
+  firstSeen: number
+}
+export type Tracking = {
+  id: string
+  target: number | null
+  created: number
+  product: string | null
+  lastSeen: number | null
+  lastReview?: number | null
+  checkoutCondition?: CheckoutCondition | null
+  note: string
+}
+export type Notice = {
+  id: number
+  title: string
+  body: string
+  deal: string | null
+  time: number
+  seen: boolean
+}
+export type Run = { source: string; time: number; found: number; added: number; error: string | null }
+export type Config = {
+  interval: number
+  desktop: boolean
+  auto: boolean
+  cloud?: boolean
+  keywords?: string[]
+  priceHints?: boolean
+  windows?: boolean
+}
+export const platforms = ['京东', '淘宝', '天猫', '拼多多'] as const
+export type Account = {
+  id: string
+  platform: (typeof platforms)[number]
+  name: string
+  group: string
+  paused: boolean
+}
+export type Entry = {
+  id: number
+  platform: string
+  label: string
+  kind: (typeof entryKinds)[number]
+  requested: number
+  settled: number | null
+  time: number
+  account: string | null
+  category: string | null
+  settledAt: number | null
+  voidedAt: number | null
+  expires?: number | null
+}
+export const entryKinds = ['价保', '优惠券', '红包', '返券', '现金返利', '积分'] as const
+export type Feed = {
+  channels?: { jdUnion: boolean; pdd?: boolean }
+  entries: Entry[]
+  alarms: Alarm[]
+  accounts: Account[]
+  items: Item[]
+  tracking: Tracking[]
+  notices: Notice[]
+  runs: Run[]
+  config: Config
+  busy: boolean
+  next: number | null
+  sync: { cursor: number; updated: number }
+}
+export type JdPromotion = { sku: string; title: string; price: number | null }
+export type Alarm = { deal: string; due: number; state: 'pending' | 'missed' | 'sent' }
+export type Point = { time: number; price: number }
+export function yuan(cents: number) {
+  return (cents / 100)
+    .toFixed(2)
+    .replace(/\.00$/, '')
+    .replace(/(\.\d)0$/, '$1')
+}
+export function cents(text: string) {
+  const m = text.trim().match(/^(\d{1,7})(?:\.(\d{1,2}))?$/)
+  return m ? Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0')) : null
+}

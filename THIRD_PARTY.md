@@ -1,0 +1,27 @@
+# 第三方代码
+
+src/filter.ts 将 [smzdmForGo 的 removeByFilterRules](https://github.com/a1667834841/smzdmForGo/blob/cab642c230e801d245d75c5502f9baea973b7219/smzdm/smzdm.go) 中按标题排除和文章标识去重的规则移植为 TypeScript，并按来源区分条目、忽略英文大小写。仅复用这两项筛选规则。真实页面采集单独实现，未采用该仓库的二进制、登录逻辑或定时任务。
+
+京东联盟接入用 GitHub CLI 查阅了 [qq15725/jd-sdk 的 SKU 查询](https://github.com/qq15725/jd-sdk/blob/e37274cf21efd3696de9cfb0a7b83cfed0ad1701/src/Union/Open/Goods/Promotiongoodsinfo/Promotiongoodsinfo.php) 和 [irebit/jingdong_union_go 的响应结构](https://github.com/irebit/jingdong_union_go/blob/a6ec579207cbf7a4290e946f35b9b25b0d0b96f9/jd.union.open.goods.promotiongoodsinfo.query.go)。TypeScript 请求与响应校验按接口协议单独实现。
+
+MIT License
+
+Copyright (c) 2026 ggball
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

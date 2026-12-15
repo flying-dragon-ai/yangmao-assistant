@@ -1,0 +1,160 @@
+import { load } from 'cheerio'
+import { platformName } from '../src/platform-catalog.ts'
+import { cents, type Item, type Source } from '../src/model.ts'
+
+export const urls: Record<Source, string> = {
+  什么值得买: 'https://www.smzdm.com/jingxuan/',
+  逛丢: 'https://guangdiu.com/',
+}
+export type Offer = Omit<Item, 'firstSeen' | 'checked'>
+const productHosts: Record<string, string> = {
+  'item.jd.com': '京东',
+  'item.m.jd.com': '京东',
+  'item.taobao.com': '淘宝',
+  'detail.tmall.com': '天猫',
+  'mobile.yangkeduo.com': '拼多多',
+}
+export function productLink(value: string) {
+  try {
+    const u = new URL(value.trim())
+    if (
+      u.protocol !== 'https:' ||
+      u.username ||
+      u.password ||
+      u.port ||
+      !Object.hasOwn(productHosts, u.hostname)
+    )
+      return null
+    const host = u.hostname
+    const id = host.endsWith('.jd.com')
+      ? u.pathname.match(/^\/(?:product\/)?(\d+)\.html$/)?.[1]
+      : host === 'mobile.yangkeduo.com' && u.pathname === '/goods.html'
+        ? u.searchParams.get('goods_id')
+        : u.pathname === '/item.htm'
+          ? u.searchParams.get('id')
+          : null
+    if (!id || !/^\d{4,22}$/.test(id)) return null
+    return { platform: productHosts[host], url: u.href }
+  } catch {
+    return null
+  }
+}
+function link(value: string | undefined, base: string, hosts: RegExp) {
+  if (!value) return null
+  try {
+    const u = new URL(value, base)
+    if (!/^https?:$/.test(u.protocol) || u.port || u.username || u.password || !hosts.test(u.hostname))
+      return null
+    u.protocol = 'https:'
+    return u.href
+  } catch {
+    return null
+  }
+}
+const targets =
+  /(^|\.)(jd\.com|taobao\.com|tmall\.com|smzdm\.com|guangdiu\.com|vip\.com|yangkeduo\.com|pinduoduo\.com|suning\.com|jd\.hk|tb\.cn)$/
+const pictures = /(^|\.)(zdmimg\.com|guangdiu\.com|360buyimg\.com|alicdn\.com)$/
+export const purchaseLink = (value: string | undefined, base: string) => link(value, base, targets)
+export const imageLink = (value: string | undefined, base: string) => link(value, base, pictures)
+export function sourcePrice(label: string) {
+  const amount = label.match(
+    /^(?:低至|到手价?|券后|包邮|促销价)?\s*[¥￥]?\s*(\d{1,7}(?:\.\d{1,2})?)(?![\d.])\s*(?:元|$)/,
+  )?.[1]
+  return amount ? cents(amount) : null
+}
+export function category(title: string) {
+  for (const [name, pattern] of [
+    ['母婴玩具', /婴儿|儿童|宝宝|奶粉|玩具|纸尿裤|积木|乐高/],
+    ['美妆个护', /护肤|防晒|面膜|洗发|口红|面霜|精华|洁面|牙膏|牙刷|香水|洗面|剃须|沐浴/],
+    [
+      '数码家电',
+      /手机|电脑|显卡|耳机|相机|硬盘|冰箱|洗衣机|电视|电饭|显示器|平板|充电|笔记本|空调|音箱|智能|风扇|打印|吸尘|键盘|电源|内存|路由|iPhone|MacBook|iPad|AirPods|Redmi|华为|小米|荣耀|数码/i,
+    ],
+    ['服饰运动', /鞋|衣|裤|裙|外套|运动|背包|夹克|短袖|羽绒|冲锋|跑步|户外|袜|眼镜|棉服|T恤/i],
+    [
+      '食品生鲜',
+      /牛奶|鲜|咖啡|饼干|饮料|大米|牛肉|鸡蛋|蛋糕|火腿|酒|酸奶|坚果|食用油|面包|水果|可乐|矿泉水|茶|巧克力|零食|粮|苹果汁|面条|虾|橙子|猪肉/,
+    ],
+    ['日用家居', /纸|巾|洗衣|锅|被|收纳|杯|床|沙发|保温|水壶|枕|灯|椅|家具|洗洁|浴室|抽屉|餐具/],
+  ] as const)
+    if (pattern.test(title)) return name
+  return '其他'
+}
+function clean(s: string) {
+  return s.replace(/\s+/g, ' ').trim()
+}
+export function extract(source: Source, html: string): Offer[] {
+  const $ = load(html),
+    base = urls[source]
+  const sm = source === '什么值得买'
+  const found = new Map<string, Offer>()
+  $(sm ? 'article.feed-horizontal-deal-card,article.feed-operate-item' : 'div.gooditem').each((_, el) => {
+    const card = $(el)
+    const a = card.find(sm ? 'h3 a[href]' : 'a.goodname').first()
+    const url = link(a.attr('href'), base, sm ? /^www\.smzdm\.com$/ : /^(?:www\.)?guangdiu\.com$/)
+    if (!url) return
+    const key = sm ? new URL(url).pathname.match(/^\/p\/(\d+)\/?$/)?.[1] : new URL(url).searchParams.get('id')
+    if (!key || !/^\d+$/.test(key)) return
+    const title = clean(
+      a.clone().find('.emphricepart,.feed-operate-item__price-main').remove().end().text(),
+    ).slice(0, 160)
+    const label = clean(
+      card
+        .find(sm ? '.feed-deal-price__main,.feed-operate-item__price-main' : '.emphricepart')
+        .first()
+        .text(),
+    )
+    const price = sourcePrice(label)
+    if (!title || !price) return
+    const image = imageLink(card.find('img').first().attr('src'), base)
+    const buy = purchaseLink(
+      card
+        .find(sm ? 'a.feed-horizontal-deal-card__buy' : 'a.innergototobuybtn')
+        .first()
+        .attr('href'),
+      base,
+    )
+    const mall = clean(
+      card
+        .find(sm ? '.feed-horizontal-deal-card__mall' : '.rightmallname')
+        .first()
+        .text(),
+    )
+    const platform = platformName(mall)
+    const summary = clean(
+      card.find('.feed-horizontal-card__summary').attr('title') ||
+        card.find('.abstractcontent').first().text(),
+    )
+    const id = (sm ? 'z' : 'g') + key
+    found.set(id, {
+      id,
+      source,
+      title,
+      price,
+      url,
+      image,
+      platform,
+      category: category(title),
+      buy,
+      offer: summary.slice(0, 200) || label,
+    })
+  })
+  return [...found.values()]
+}
+export async function pull(source: Source) {
+  const response = await fetch(urls[source], {
+    signal: AbortSignal.timeout(18000),
+    redirect: 'error',
+    headers: { Accept: 'text/html', 'Accept-Language': 'zh-CN,zh;q=0.9' },
+  })
+  if (!response.ok || !response.headers.get('content-type')?.includes('text/html'))
+    throw Error('来源响应异常 · HTTP ' + response.status)
+  const bytes = await response.arrayBuffer()
+  if (bytes.byteLength > 5000000) throw Error('来源页面过大')
+  const html = new TextDecoder(
+    /charset=gb/i.test(response.headers.get('content-type') || '') ? 'gb18030' : 'utf8',
+  ).decode(bytes)
+  const list = extract(source, html)
+  if (!list.length) throw Error('未解析出有效商品，请检查来源页面')
+  return list
+}

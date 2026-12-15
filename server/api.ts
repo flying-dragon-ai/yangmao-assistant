@@ -1,0 +1,445 @@
+import Fastify from 'fastify'
+import staticFiles from '@fastify/static'
+import { z } from 'zod'
+import { resolve, dirname } from 'node:path'
+import { categories, entryKinds, platforms } from '../src/model.ts'
+import { platformBatches } from '../src/platform-catalog.ts'
+import { audit } from '../src/check.ts'
+import { destination, locate } from './resolve.ts'
+import { jdSku, jdUnion } from './jd-union.ts'
+import { pddGoodsSign, pddPromotions } from './pdd-promotions.ts'
+import { articleId, importArticle } from './article.ts'
+import { taobaoLocator } from './taobao-open.ts'
+import { openProfile, notifyWindows } from './windows.ts'
+import { existsSync } from 'node:fs'
+import { openStore } from './store.ts'
+import { scheduler } from './scheduler.ts'
+import { synchronizer } from './sync.ts'
+import { productLink, type pull } from './sources.ts'
+
+export function createApp(
+  file: string,
+  options: { dev?: boolean; fetcher?: typeof pull; assets?: string } = {},
+) {
+  const app = Fastify({ bodyLimit: 16384, logger: false })
+  const store = openStore(file)
+  const sync = synchronizer(store)
+  const jobs = scheduler(store, options.fetcher, sync)
+  let timer: NodeJS.Timeout | undefined
+  function arm() {
+    clearTimeout(timer)
+    const due = store.nextAlarm()
+    if (due === undefined) return
+    timer = setTimeout(
+      () => {
+        const n = store.fire(Date.now())
+        if (n && store.readConfig().windows)
+          void notifyWindows(n).catch(() => {
+            if (timer) store.notify('提醒已保存在站内', '未能发送 Windows 桌面通知。')
+          })
+        arm()
+      },
+      Math.max(0, Math.min(86400000, due - Date.now())),
+    )
+    timer.unref()
+  }
+  arm()
+  app.addHook('onClose', async () => {
+    clearTimeout(timer)
+    timer = undefined
+    await jobs.stop()
+    store.close()
+  })
+  app.addHook('onRequest', async (req, reply) => {
+    const host = req.headers.host || ''
+    if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host))
+      return reply.code(403).send({ error: '只允许本机访问' })
+    const origin = req.headers.origin
+    if (origin && origin !== 'http://' + host) return reply.code(403).send({ error: '不允许跨站请求' })
+    if (!['GET', 'HEAD'].includes(req.method) && req.headers['x-yangmao'] !== 'local')
+      return reply.code(403).send({ error: '缺少本机请求标识' })
+    reply
+      .header('Referrer-Policy', 'no-referrer')
+      .header('X-Content-Type-Options', 'nosniff')
+      .header('X-Frame-Options', 'DENY')
+    if (req.url.startsWith('/api/')) reply.header('Cache-Control', 'no-store')
+    if (!options.dev)
+      reply.header(
+        'Content-Security-Policy',
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+      )
+  })
+  app.setErrorHandler((err, _req, reply) => {
+    if (err instanceof z.ZodError) return reply.code(400).send({ error: '输入格式不正确，请重新检查' })
+    if (
+      err instanceof Error &&
+      'statusCode' in err &&
+      typeof err.statusCode === 'number' &&
+      err.statusCode < 500
+    )
+      return reply.code(err.statusCode).send({ error: '无法读取请求' })
+    console.error(err)
+    return reply.code(500).send({ error: '服务处理失败，请检查本地服务日志' })
+  })
+  app.get('/api/health', async () => ({ ok: true, app: 'yangmao' }))
+  const union = jdUnion(
+    process.env.YANGMAO_JD_UNION_KEY && process.env.YANGMAO_JD_UNION_SECRET
+      ? {
+          key: process.env.YANGMAO_JD_UNION_KEY,
+          secret: process.env.YANGMAO_JD_UNION_SECRET,
+        }
+      : null,
+  )
+  const pddClient = process.env.YANGMAO_PDD_CLIENT_ID
+  const pddSecret = process.env.YANGMAO_PDD_CLIENT_SECRET
+  const pddPid = process.env.YANGMAO_PDD_PID
+  const pddQuery =
+    pddClient && pddSecret && pddPid
+      ? pddPromotions({ client: pddClient, secret: pddSecret, pid: pddPid })
+      : undefined
+  let pddNext = 0
+  let pddBusy = false
+  app.get('/api/feed', async () => ({
+    ...store.state(),
+    ...jobs.summary(),
+    channels: { jdUnion: union.enabled, pdd: !!pddQuery },
+  }))
+  app.post('/api/jd-union/:id', async (req, reply) => {
+    if (!union.enabled) return reply.code(503).send({ error: '京东联盟未配置' })
+    const { id } = z.object({ id: z.string().regex(/^[gz]\d+$/) }).parse(req.params)
+    const item = store.get(id)
+    const watch = store.state().tracking.find((t) => t.id === id)
+    const sku = watch?.product && jdSku(watch.product)
+    if (item?.platform !== '京东' || !sku)
+      return reply.code(400).send({ error: '请先关注并绑定京东商品链接' })
+    try {
+      return await union.lookup(sku)
+    } catch (e) {
+      return reply.code(503).send({ error: (e as Error).message })
+    }
+  })
+  app.post('/api/pdd-promotion/:id', async (req, reply) => {
+    if (!pddQuery) return reply.code(503).send({ error: '多多进宝应用未配置' })
+    const { id } = z.object({ id: z.string().regex(/^[gz]\d+$/) }).parse(req.params)
+    const { goodsSign } = z.object({ goodsSign: pddGoodsSign }).parse(req.body)
+    const watch = store.state().tracking.find((t) => t.id === id)
+    const url = watch?.product && destination(watch.product, '拼多多')
+    const goodsId = url && new URL(url).searchParams.get('goods_id')
+    if (!goodsId || store.get(id)?.platform !== '拼多多')
+      return reply.code(400).send({ error: '请先关注并绑定拼多多原商品' })
+    if (pddBusy || Date.now() < pddNext)
+      return reply.code(429).send({ error: '刚发起过多多进宝查询，请稍后再试' })
+    pddBusy = true
+    pddNext = Date.now() + 5000
+    try {
+      return await pddQuery(goodsSign, goodsId)
+    } catch {
+      pddNext = Date.now() + 60000
+      return reply.code(503).send({ error: '多多进宝查询失败，请核对商品标识和应用权限' })
+    } finally {
+      pddBusy = false
+    }
+  })
+  app.post('/api/refresh', async () => jobs.refresh())
+  let nextImport = 0
+  let importing = false
+  app.post('/api/articles/import', async (req, reply) => {
+    const { url } = z.object({ url: z.string().trim().max(2048) }).parse(req.body)
+    const id = articleId(url)
+    if (!id) return reply.code(400).send({ error: '请填写什么值得买或逛丢的 HTTPS 优惠原文地址' })
+    const started = Date.now()
+    const existing = store.get(id)
+    if (existing && started - existing.checked < 60000) return { id }
+    if (importing || started < nextImport)
+      return reply.code(429).send({ error: '刚发起过原文读取，请稍后再试' })
+    importing = true
+    nextImport = started + 2000
+    try {
+      const offer = await importArticle(id, existing)
+      if (!store.get(id) || store.get(id).checked <= started)
+        store.record(offer.source, [offer], Date.now(), null, undefined, true)
+      return { id }
+    } catch (e) {
+      const detail = (e as Error).message
+      return reply
+        .code(422)
+        .send({ error: /^(原文|来源)/.test(detail) ? detail : '原文暂时无法获取，请稍后再试' })
+    } finally {
+      importing = false
+    }
+  })
+  const recent = new Map<string, number>()
+  const taobao =
+    process.env.YANGMAO_TAOBAO_APP_KEY && process.env.YANGMAO_TAOBAO_APP_SECRET
+      ? taobaoLocator({
+          key: process.env.YANGMAO_TAOBAO_APP_KEY,
+          secret: process.env.YANGMAO_TAOBAO_APP_SECRET,
+        })
+      : undefined
+  let locating = false
+  app.post('/api/locate/:id', async (req, reply) => {
+    const id = z.object({ id: z.string().regex(/^[gz]\d+$/) }).parse(req.params).id
+    const item = store.get(id)
+    if (!item?.buy) return reply.code(404).send({ error: '这条优惠没有可解析的商城入口' })
+    const now = Date.now()
+    for (const [key, until] of recent) if (until <= now) recent.delete(key)
+    if (locating || recent.has(id) || recent.size >= 6)
+      return reply.code(429).send({ error: '正在定位或刚刚尝试过，请稍后再试' })
+    recent.set(id, now + 60000)
+    locating = true
+    try {
+      const url = await locate(item, fetch, taobao)
+      if (url) return { url }
+      return reply.code(422).send({ error: '未定位到同平台的商品，请从原文或商城手动打开' })
+    } catch {
+      return reply.code(503).send({ error: '商城中转暂时不可用，请稍后尝试' })
+    } finally {
+      locating = false
+    }
+  })
+  const amount = z.number().int().positive().max(999999999)
+  const money = z.number().int().min(0).max(999999999)
+  const text = z.string().trim().min(1).max(60)
+  app.get('/api/checks/:id', async (req) => store.checks(z.object({ id: text }).parse(req.params).id))
+  app.delete('/api/checks/:id/watch', async (req) => {
+    store.clearCheckoutWatch(z.object({ id: text }).parse(req.params).id)
+    return { ok: true }
+  })
+  app.post('/api/checks', async (req, reply) => {
+    const data = z
+      .object({
+        shop: text,
+        variant: text,
+        region: text.max(30),
+        quantity: z.number().int().min(1).max(9999),
+        account: z.uuid(),
+        deal: text,
+        product: z.string().max(2048),
+        subtotal: amount,
+        discount: money,
+        freight: money,
+        extra: money,
+        due: money,
+        checkoutObserved: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
+        pinCheckout: z.boolean().optional(),
+      })
+      .parse(req.body)
+    const { accounts, tracking } = store.state()
+    const match = tracking.find((t) => t.id === data.deal && t.product === data.product)
+    const platform = store.get(data.deal)?.platform
+    if (!match || !accounts.some((a) => a.id === data.account && a.platform === platform && !a.paused))
+      return reply.code(409).send({ error: '请核对关注的商品和对应账号' })
+    const product = destination(data.product, platform)
+    if (!product || !audit(data)?.match) return reply.code(400).send({ error: '商品或金额校验未通过' })
+    const { checkoutObserved, pinCheckout, ...statement } = data
+    const now = Date.now()
+    if (checkoutObserved !== undefined && checkoutObserved > now)
+      return reply.code(400).send({ error: '结算核对时间不能晚于当前时间' })
+    if (
+      pinCheckout &&
+      (!match.target || !checkoutObserved || now - checkoutObserved > store.readConfig().interval * 60000)
+    )
+      return reply.code(409).send({ error: '请先保存目标价，并用当前的结算明细设定提醒条件' })
+    const evidence = checkoutObserved
+      ? { source: 'confirmed-checkout' as const, observed: checkoutObserved }
+      : undefined
+    const notice = store.checkStatement({ ...statement, product }, evidence, pinCheckout)
+    if (notice && store.readConfig().windows) {
+      try {
+        await notifyWindows(1)
+      } catch {
+        store.notify('桌面通知未发送', '结算复核提醒已写入站内消息，请检查 Windows 通知权限。', data.deal)
+      }
+    }
+    return store.checks(data.deal)
+  })
+  const numericId = (params: unknown) => z.object({ id: z.coerce.number().positive().int() }).parse(params).id
+  app.post('/api/entries', async (req, reply) => {
+    const entry = z
+      .object({
+        platform: z.enum([...platformBatches.flat(), '其他']),
+        kind: z.enum(entryKinds),
+        label: z.string().trim().min(1).max(60),
+        requested: amount,
+        settled: amount.nullable(),
+        settledAt: z.number().int().nonnegative().optional(),
+        account: z.uuid().optional(),
+        category: z.enum(categories).optional(),
+        expires: z.number().int().positive().optional(),
+      })
+      .parse(req.body)
+    if (entry.settled && entry.settled > entry.requested)
+      return reply.code(400).send({ error: '实收超过登记金额' })
+    if (entry.settledAt !== undefined && (entry.settled === null || entry.settledAt > Date.now()))
+      return reply.code(400).send({ error: '请填写有效的兑现时间' })
+    if (
+      entry.account &&
+      !store.state().accounts.some((a) => a.id === entry.account && a.platform === entry.platform)
+    )
+      return reply.code(400).send({ error: '请选择该平台的本机账号' })
+    if (
+      entry.expires &&
+      (entry.kind !== '优惠券' ||
+        entry.settled !== null ||
+        entry.expires <= Date.now() ||
+        entry.expires > Date.now() + 366 * 86400000)
+    )
+      return reply.code(400).send({ error: '仅可为未使用优惠券登记未来一年内的到期时间' })
+    const added = store.addEntry({
+      ...entry,
+      account: entry.account ?? null,
+      category: entry.category ?? null,
+      settledAt: entry.settled === null ? null : (entry.settledAt ?? Date.now()),
+    })
+    if (!added) return reply.code(409).send({ error: '该账号的同类记录已存在，请检查是否重复' })
+    arm()
+    return { ok: true }
+  })
+  app.put('/api/entries/:id', async (req, reply) => {
+    const { settled, settledAt = Date.now() } = z
+      .object({ settled: amount, settledAt: z.number().int().nonnegative().optional() })
+      .parse(req.body)
+    if (settledAt > Date.now()) return reply.code(400).send({ error: '兑现时间不能晚于当前时间' })
+    if (!store.settle(numericId(req.params), settled, settledAt))
+      return reply.code(400).send({ error: '实收超过登记金额或记录已经结算' })
+    arm()
+    return { ok: true }
+  })
+  app.post('/api/entries/:id/void', async (req, reply) => {
+    if (!store.voidEntry(numericId(req.params))) return reply.code(409).send({ error: '记录已撤销或不存在' })
+    arm()
+    return { ok: true }
+  })
+  app.delete('/api/entries/:id', async (req) => {
+    store.removeEntry(numericId(req.params))
+    arm()
+    return { ok: true }
+  })
+  app.post('/api/alarms', async (req, reply) => {
+    const { deal, due } = z.object({ deal: z.string(), due: z.number().int().positive() }).parse(req.body)
+    if (!store.get(deal) || due <= Date.now() || due > Date.now() + 366 * 86400000)
+      return reply.code(400).send({ error: '选择有效商品及未来一年内的时间' })
+    store.setAlarm(deal, due)
+    arm()
+    return { ok: true }
+  })
+  app.delete('/api/alarms/:deal', async (req) => {
+    store.cancelAlarm(z.object({ deal: z.string() }).parse(req.params).deal)
+    arm()
+    return { ok: true }
+  })
+  app.post('/api/accounts', async (req, reply) => {
+    const input = z
+      .object({
+        platform: z.enum(platforms),
+        name: z.string().trim().min(1).max(30),
+        group: z.string().trim().max(20),
+      })
+      .parse(req.body)
+    if (!store.addAccount(input)) return reply.code(409).send({ error: '该平台已存在相同别名' })
+    return { ok: true }
+  })
+  const accountId = (params: unknown) => z.object({ id: z.uuid() }).parse(params).id
+  app.put('/api/accounts/:id', async (req, reply) => {
+    if (!store.pauseAccount(accountId(req.params), z.object({ paused: z.boolean() }).parse(req.body).paused))
+      return reply.code(404).send({ error: '账号不存在' })
+    return { ok: true }
+  })
+  app.delete('/api/accounts/:id', async (req, reply) => {
+    if (!store.removeAccount(accountId(req.params))) return reply.code(404).send({ error: '账号不存在' })
+    return { ok: true }
+  })
+  app.post('/api/accounts/:id/open', async (req, reply) => {
+    const id = accountId(req.params)
+    const a = store.state().accounts.find((x) => x.id === id)
+    if (!a || a.paused) return reply.code(409).send({ error: '账号已暂停或已移除' })
+    const { deal } = z.object({ deal: text.optional() }).parse(req.body ?? {})
+    let product: string | undefined
+    if (deal) {
+      const watch = store.state().tracking.find((t) => t.id === deal)
+      product = watch?.product ? (destination(watch.product, a.platform) ?? undefined) : undefined
+      if (!product || store.get(deal)?.platform !== a.platform)
+        return reply.code(409).send({ error: '此账号与关注商品不属于同一平台' })
+    }
+    try {
+      await openProfile(a, dirname(file), product)
+      return { ok: true }
+    } catch {
+      return reply.code(503).send({ error: '无法启动浏览器，请检查本机 Chrome 或 Edge' })
+    }
+  })
+  app.post('/api/notices/windows', async (_req, reply) => {
+    try {
+      await notifyWindows(1)
+      return { ok: true }
+    } catch {
+      return reply.code(503).send({ error: '未能发送 Windows 通知，请检查系统设置' })
+    }
+  })
+  app.post('/api/sync', async (_req, reply) => {
+    try {
+      return await sync()
+    } catch {
+      return reply.code(503).send({ error: '未能同步，请检查私有隧道与采集服务' })
+    }
+  })
+  app.get('/api/history/:id', async (req) => store.history(z.object({ id: z.string() }).parse(req.params).id))
+  app.post('/api/review/:id', async (req, reply) => {
+    const id = z.object({ id: z.string().regex(/^[gz]\d+$/) }).parse(req.params).id
+    if (!store.watching(id)) return reply.code(404).send({ error: '请先关注这条优惠' })
+    if (!(await jobs.review(id)))
+      return reply.code(409).send({ error: '未获取新报价。请查看上次检查结果，稍后再试' })
+    return { ok: true }
+  })
+  app.put('/api/tracking', async (req, reply) => {
+    const body = z
+      .object({
+        id: z.string(),
+        target: z.number().int().positive().max(999999999).nullable(),
+        product: z.string().max(2048).nullable(),
+      })
+      .parse(req.body)
+    const item = store.get(body.id)
+    if (!item) return reply.code(404).send({ error: '未找到此条优惠' })
+    const product = body.product ? productLink(body.product) : null
+    if (
+      body.product &&
+      (!product ||
+        (['京东', '淘宝', '天猫', '拼多多'].includes(item.platform) && product.platform !== item.platform))
+    )
+      return reply.code(400).send({ error: '请填写同平台的 HTTPS 商品详情链接' })
+    store.save(body.id, body.target, product?.url || null)
+    if (!options.fetcher && !store.reviewTime(body.id)) void jobs.review(body.id)
+    return { ok: true }
+  })
+  app.delete('/api/tracking/:id', async (req) => {
+    store.remove(z.object({ id: z.string() }).parse(req.params).id)
+    return { ok: true }
+  })
+  app.put('/api/config', async (req) => {
+    const config = z
+      .object({
+        interval: z.number().int().min(10).max(1440),
+        auto: z.boolean(),
+        desktop: z.boolean(),
+        cloud: z.boolean().optional(),
+        keywords: z.array(z.string().trim().min(1).max(48)).max(30).optional(),
+        priceHints: z.boolean().optional(),
+        windows: z.boolean().optional(),
+      })
+      .parse(req.body)
+    store.configure(config)
+    jobs.schedule()
+    return config
+  })
+  app.post('/api/notices/test', async () =>
+    store.notify('通知测试', '本地消息中心已就绪。此消息不会计入降价或省钱记录。'),
+  )
+  app.post('/api/notices/seen', async () => {
+    store.seen()
+    return { ok: true }
+  })
+  const assets = options.assets || resolve('dist/web')
+  if (!options.dev && existsSync(assets)) app.register(staticFiles, { root: assets })
+  return { app, jobs, store }
+}

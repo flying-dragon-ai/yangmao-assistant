@@ -1,0 +1,17 @@
+node_modules/
+.local/
+dist/
+release/
+data/
+logs/
+backups/
+*.log
+*.sqlite*
+.env*
+!.env.example
+*.pem
+*.key
+coverage/
+test-results/
+playwright-report/
+*.tsbuildinfo
