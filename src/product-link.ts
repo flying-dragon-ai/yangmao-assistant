@@ -20,6 +20,8 @@ const productHosts: Record<string, string> = {
   'm.dewu.com': '得物',
   'haohuo.jinritemai.com': '抖音商城',
   'show.maoyan.com': '猫眼',
+  'detail.damai.cn': '大麦',
+  'm.damai.cn': '大麦',
 }
 
 export function productLink(value: string) {
@@ -60,6 +62,16 @@ export function productLink(value: string) {
     } else if (platform === '猫眼') {
       const value = u.pathname === '/qqw/detail' ? queryId('id') : null
       if (!value || !/^[1-9]\d{3,11}$/.test(value)) return null
+      id = value
+    } else if (platform === '大麦') {
+      const path = u.pathname
+      const value =
+        host === 'detail.damai.cn' && path === '/item.htm'
+          ? queryId('id')
+          : host === 'm.damai.cn' && ['/shows/item.html', '/damai/detail/item.html'].includes(path)
+            ? queryId('itemId')
+            : null
+      if (!value || !/^[1-9]\d{3,14}$/.test(value)) return null
       id = value
     } else if (platform === '拼多多') {
       id = u.pathname === '/goods.html' ? queryId('goods_id') : null

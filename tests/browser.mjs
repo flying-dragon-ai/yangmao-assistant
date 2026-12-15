@@ -170,7 +170,7 @@ try {
     await statement.locator('canvas').first().waitFor()
     await byRole('关闭').click()
     await nav(7)
-    await page.getByText('平台覆盖与验收 · 31 个计划平台').click()
+    await page.getByText('平台覆盖与验收 · 32 个计划平台').click()
     const jd = page.getByRole('row', { name: /^京东 / })
     await jd.getByText('已定位 SKU，商品页访问受限', { exact: true }).click()
     await jd.getByText('京东网页 · 2026-12-15', { exact: true }).waitFor()

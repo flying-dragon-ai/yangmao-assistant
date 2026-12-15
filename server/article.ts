@@ -1,5 +1,12 @@
 import { load } from 'cheerio'
-import { isOfficialStore, offerIdPattern, sourcePrefixes, sources, type Item } from '../src/model.ts'
+import {
+  isOfficialStore,
+  isTicketSource,
+  offerIdPattern,
+  sourcePrefixes,
+  sources,
+  type Item,
+} from '../src/model.ts'
 import { platformBatches, platformName } from '../src/platform-catalog.ts'
 import {
   category,
@@ -13,6 +20,7 @@ import {
 import type { Store } from './store.ts'
 import { recheckSuning } from './suning.ts'
 import { recheckMaoyan } from './maoyan.ts'
+import { readDamaiDetail } from './damai.ts'
 import { readVmallDetail } from './vmall-detail.ts'
 import { browserPath } from './windows.ts'
 
@@ -135,6 +143,7 @@ async function fetchArticle(id: string) {
 export async function readArticle(item: Item) {
   if (item.source === '苏宁易购') return recheckSuning(item)
   if (item.source === '猫眼') return recheckMaoyan(item)
+  if (item.source === '大麦') return { ...item, ...(await readDamaiDetail(item.id)).offer }
   if (item.source === '华为商城') {
     if (!item.offer.startsWith('商城标价')) throw Error('来源此前为起价或预估价，保留上次报价')
     return { ...item, ...(await readVmallDetail(item.id)) }
@@ -174,7 +183,7 @@ export function reviews(store: Store, read = readArticle) {
     if (prior && Date.now() - prior < minutes * 60000) return Promise.resolve(false)
     const started = Date.now()
     const item = store.get(id)
-    if (isOfficialStore(item.source) && !['苏宁易购', '猫眼', '华为商城'].includes(item.source))
+    if (isOfficialStore(item.source) && !['苏宁易购', '猫眼', '大麦', '华为商城'].includes(item.source))
       return Promise.resolve(false)
     const result = read(item)
       .then((updated) => {
@@ -183,7 +192,7 @@ export function reviews(store: Store, read = readArticle) {
         store.reviewed(
           id,
           Date.now(),
-          item.source === '猫眼'
+          isTicketSource(item.source)
             ? '已回查演出公开报价'
             : item.source === '苏宁易购'
               ? '已回查上海公开报价'

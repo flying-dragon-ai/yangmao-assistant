@@ -1,6 +1,7 @@
 import { vipIds } from './vip-link.ts'
 import { dewuProduct, dewuUrl } from './dewu-link.ts'
 import { douyinLink } from './douyin-link.ts'
+import { productLink } from './product-link.ts'
 
 export type Breakdown = {
   quantity: number
@@ -46,6 +47,10 @@ function productIdentity(value: string) {
     if (dewu) return dewuUrl(dewu)
     const vip = vipIds(url)
     if (vip) return 'https://detail.vip.com/detail-' + vip.brand + '-' + vip.goods + '.html'
+    if (url.hostname === 'm.damai.cn' || url.hostname === 'detail.damai.cn') {
+      const match = productLink(value)
+      return match ? 'damai.cn/' + match.id : null
+    }
     return [
       url.hostname === 'item.vmall.com' ? 'https://www.vmall.com' : url.origin,
       url.hostname === 'www.mi.com' && /^\/shop\/buy(?:\/detail)?$/.test(url.pathname)

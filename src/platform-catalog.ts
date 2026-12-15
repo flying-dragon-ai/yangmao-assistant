@@ -3,7 +3,7 @@ export const platformBatches = [
   ['唯品会', '苏宁易购', '当当', '小米商城', '华为商城', '得物', '孔夫子旧书网', '新华书店网上商城'],
   ['抖音商城', '快手', '小红书', '微信小店', '闲鱼', '转转'],
   ['美团外卖', '淘宝闪购', '京东外卖', '盒马', '叮咚买菜', '朴朴'],
-  ['携程', '飞猪', '去哪儿', '同程旅行', '美团酒店', '猫眼', '淘票票'],
+  ['携程', '飞猪', '去哪儿', '同程旅行', '美团酒店', '猫眼', '淘票票', '大麦'],
 ] as const
 
 const labels = platformBatches.flat().sort((a, b) => b.length - a.length)
@@ -288,5 +288,21 @@ export const acceptance: Partial<Record<Platform, Partial<Record<Step, Evidence>
     ),
     checkout: evidence('部分验证', '猫眼演出详情', '已核对价格区间，场次、票档、费用和应付仍需在购票页确认'),
     monitoring: evidence('实测可用', '猫眼演出上海公开目录', '支持复查同一演出目录报价并保存历史'),
+  },
+  大麦: {
+    discovery: evidence(
+      '实测可用',
+      '大麦官网精选',
+      '北京和上海公开推荐含演出日期、场馆和票价区间',
+      'https://www.damai.cn/',
+    ),
+    jump: evidence(
+      '实测可用',
+      '大麦移动演出详情',
+      'Chrome 已打开《边城》并核对演出、场馆和价格区间',
+      'https://m.damai.cn/shows/item.html?itemId=1106125774331',
+    ),
+    checkout: evidence('部分验证', '大麦演出详情', '可读公开票价和场次优惠条件，个人应付及资格待核对'),
+    monitoring: evidence('实测可用', '大麦官方演出详情', '可按演出编号定向回查公开价格并记录历史'),
   },
 }

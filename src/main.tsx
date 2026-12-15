@@ -38,6 +38,7 @@ import { dewuShare, type DewuPreview } from './dewu-link'
 import { DouyinProductPreview } from './DouyinProductPreview'
 import { douyinLink, type DouyinPreview } from './douyin-link'
 import { groupOffers } from './deal-groups'
+import { productLink } from './product-link'
 import './style.css'
 const importable =
   /^https:\/\/(?:(?:(?:www\.)?(?:smzdm|guangdiu|mi)\.com|(?:www|item)\.vmall\.com|product\.(?:dangdang|suning)\.com)\/|show\.maoyan\.com\/qqw\/detail\?)/i
@@ -117,6 +118,7 @@ function Card({
                   当当: '当',
                   苏宁易购: '苏',
                   猫眼: '猫',
+                  大麦: '麦',
                 }[item.source]
               }
             </span>
@@ -340,7 +342,8 @@ function App() {
   const lastRun = feed?.runs.find((x) => !x.error)
   const dewuInput = !!dewuShare(q.trim())
   const douyinInput = !!douyinLink(q.trim())
-  const canReadLink = dewuInput || douyinInput || importable.test(q.trim())
+  const canReadLink =
+    dewuInput || douyinInput || importable.test(q.trim()) || productLink(q)?.platform === '大麦'
   const dewuProduct = page === 0 && dewu?.input === q.trim() ? dewu.product : undefined
   const douyinProduct = page === 0 && douyin?.input === q.trim() ? douyin.product : undefined
   return (

@@ -115,7 +115,7 @@ it('兼容仅支持原有来源的采集器，升级时校验票价与官方演�
   })
   try {
     expect((await sync()).count).toBe(0)
-    expect(requests).toEqual(['zgmhdsy', 'zgmhds'])
+    expect(requests).toEqual(['zgmhdsya', 'zgmhdsy', 'zgmhds'])
     state = 'invalid'
     await expect(sync()).rejects.toThrow('拒绝无效采集批次')
     state = 'ready'

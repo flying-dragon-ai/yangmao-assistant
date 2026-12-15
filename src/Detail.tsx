@@ -11,6 +11,7 @@ import {
   cents,
   yuan,
   isOfficialStore,
+  isTicketSource,
   offerPriceLabel,
 } from './model'
 import { Check } from './ManualCheck'
@@ -18,6 +19,7 @@ import { VipQuote } from './VipQuote'
 import { canVerifyProduct } from './deal-groups'
 import { Button } from './components/ui/button'
 import { CloudWatch } from './CloudWatch'
+import { DamaiRules } from './DamaiRules'
 const Trend = lazy(() => import('./Trend'))
 export function Photo({ item }: { item: Item }) {
   const [broken, set] = useState(false)
@@ -66,7 +68,7 @@ export function Detail({
   close: () => void
   update: (op: () => Promise<unknown>, message: string) => Promise<boolean>
 }) {
-  const ticket = item.source === '猫眼'
+  const ticket = isTicketSource(item.source)
   const vmall = item.source === '华为商城'
   const [points, setPoints] = useState<Point[]>([])
   const [target, setTarget] = useState(watch?.target ? yuan(watch.target) : '')
@@ -214,6 +216,7 @@ export function Detail({
                 <ExternalLink size={14} />
               </a>
             </div>
+            {item.source === '大麦' && <DamaiRules key={item.id} id={item.id} />}
             {item.platform === '唯品会' && watch?.product && vipPromotionEnabled && (
               <VipQuote key={watch.product} id={item.id} />
             )}
@@ -373,7 +376,7 @@ export function Detail({
               )}
               <p className="sub">
                 {ticket
-                  ? '关注后记录同一演出的公开报价变化。场次和票档需在猫眼选择。'
+                  ? '关注后记录同一演出的公开报价变化。场次和票档需在官方演出页选择。'
                   : item.source === '苏宁易购'
                     ? '关注后定时复查同一商品和店铺的上海公开报价。'
                     : vmall

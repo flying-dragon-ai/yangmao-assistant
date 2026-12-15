@@ -4,6 +4,7 @@ import { cents, sourcePrefixes, type Item, type Source } from '../src/model.ts'
 import { pullVmall } from './vmall.ts'
 import { pullSuning, suningHome, suningId } from './suning.ts'
 import { maoyanHome, pullMaoyan } from './maoyan.ts'
+import { damaiHome, pullDamai } from './damai.ts'
 import { productLink } from '../src/product-link.ts'
 
 export const urls: Record<Source, string> = {
@@ -14,6 +15,7 @@ export const urls: Record<Source, string> = {
   当当: 'https://book.dangdang.com/',
   苏宁易购: suningHome,
   猫眼: maoyanHome,
+  大麦: damaiHome,
 }
 export type Offer = Omit<Item, 'firstSeen' | 'checked'>
 export { productLink }
@@ -23,6 +25,7 @@ export function officialOfferId(link: ReturnType<typeof productLink>) {
   if (link?.platform === '当当') return 'd' + link.id
   if (link?.platform === '苏宁易购' && link.vendor) return suningId({ id: link.id, vendor: link.vendor })
   if (link?.platform === '猫眼') return 'y' + link.id
+  if (link?.platform === '大麦') return 'a' + link.id
   return null
 }
 function link(value: string | undefined, base: string, hosts: RegExp) {
@@ -106,7 +109,10 @@ function extractMi(html: string): Offer[] {
   })
   return [...found.values()].slice(0, 200)
 }
-export function extract(source: Exclude<Source, '华为商城' | '苏宁易购' | '猫眼'>, html: string): Offer[] {
+export function extract(
+  source: Exclude<Source, '华为商城' | '苏宁易购' | '猫眼' | '大麦'>,
+  html: string,
+): Offer[] {
   if (source === '小米商城') return extractMi(html)
   if (source === '当当') return extractDangdang(html)
   const $ = load(html),
@@ -212,6 +218,7 @@ function extractDangdang(html: string): Offer[] {
 }
 export async function pull(source: Source) {
   if (source === '猫眼') return pullMaoyan()
+  if (source === '大麦') return pullDamai()
   if (source === '华为商城' || source === '苏宁易购') {
     const offers = await (source === '华为商城' ? pullVmall() : pullSuning())
     return offers.map((offer) => ({

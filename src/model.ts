@@ -1,6 +1,15 @@
 import type { CheckoutCondition } from './check'
 
-export const sources = ['什么值得买', '逛丢', '小米商城', '华为商城', '当当', '苏宁易购', '猫眼'] as const
+export const sources = [
+  '什么值得买',
+  '逛丢',
+  '小米商城',
+  '华为商城',
+  '当当',
+  '苏宁易购',
+  '猫眼',
+  '大麦',
+] as const
 export type Source = (typeof sources)[number]
 export const sourcePrefixes: Record<Source, string> = {
   什么值得买: 'z',
@@ -10,10 +19,15 @@ export const sourcePrefixes: Record<Source, string> = {
   当当: 'd',
   苏宁易购: 's',
   猫眼: 'y',
+  大麦: 'a',
 }
-export const offerIdPattern = /^(?:[gzmd]\d{1,26}|h\d{4,22}-\d{4,22}|s\d{10}-[1-9]\d{3,17}|y[1-9]\d{3,11})$/
+export const offerIdPattern =
+  /^(?:[gzmd]\d{1,26}|h\d{4,22}-\d{4,22}|s\d{10}-[1-9]\d{3,17}|y[1-9]\d{3,11}|a[1-9]\d{3,14})$/
 export function isOfficialStore(source: Source) {
   return source !== '什么值得买' && source !== '逛丢'
+}
+export function isTicketSource(source: Source) {
+  return source === '猫眼' || source === '大麦'
 }
 export const categories = [
   '数码家电',
@@ -43,7 +57,8 @@ export type Item = {
 export function offerPriceLabel(item: Pick<Item, 'source' | 'offer'>) {
   if (item.source === '当当') return '图书频道报价'
   if (item.source === '苏宁易购') return '上海公开报价'
-  if (item.source === '猫眼') return item.offer.startsWith('演出公开起价') ? '演出公开起价' : '演出公开价'
+  if (isTicketSource(item.source))
+    return item.offer.startsWith('演出公开起价') ? '演出公开起价' : '演出公开价'
   if (!isOfficialStore(item.source)) return '来源报价'
   if (item.offer.startsWith('商城预估到手价')) return '商城预估到手价'
   if (item.offer.startsWith('商城起价')) return '商城起价'

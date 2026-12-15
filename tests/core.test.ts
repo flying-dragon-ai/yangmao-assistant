@@ -86,6 +86,21 @@ it('并发刷新只运行一次，来源独立，历史、目标和提醒互相�
       calls++
       if (s === '什么值得买') throw Error('离线')
       if (s === '当当') return extract(s, dang)
+      if (s === '大麦')
+        return [
+          {
+            source: s,
+            platform: s,
+            id: 'a1106125774331',
+            title: '音乐剧《边城》',
+            price: 18000,
+            offer: '演出公开起价 ¥180',
+            category: '演出娱乐',
+            url: 'https://m.damai.cn/shows/item.html?itemId=1106125774331',
+            buy: null,
+            image: null,
+          },
+        ]
       if (s === '猫眼')
         return [
           {
@@ -126,7 +141,7 @@ it('并发刷新只运行一次，来源独立，历史、目标和提醒互相�
   })
   try {
     const [r] = await Promise.all([jobs.refresh(), jobs.refresh()])
-    expect(calls).toBe(7)
+    expect(calls).toBe(8)
     expect(r.filter((x) => x.error)).toHaveLength(1)
     const item = store.state().items.find((value) => value.source === '逛丢')!
     store.save(item.id, 900, null)

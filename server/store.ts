@@ -253,7 +253,17 @@ export function openStore(
         identity: checked !== null && state ? { checked, state } : null,
       })),
       items: rows<Item>(
-        sql`SELECT * FROM items WHERE id IN (SELECT id FROM items ORDER BY checked DESC LIMIT 300) OR id IN (SELECT id FROM tracking) OR id IN (SELECT deal FROM notices WHERE deal IS NOT NULL ORDER BY id DESC LIMIT 100) OR id IN (SELECT deal FROM alarms) ORDER BY checked DESC, rowid`,
+        sql`WITH ranked AS (
+          SELECT id, checked, ROW_NUMBER() OVER (PARTITION BY source ORDER BY checked DESC, rowid) AS sourceRank
+          FROM items
+        ), discovery AS (
+          SELECT id FROM ranked ORDER BY (sourceRank > 12), checked DESC, sourceRank, id LIMIT 300
+        )
+        SELECT * FROM items WHERE id IN (SELECT id FROM discovery)
+          OR id IN (SELECT id FROM tracking)
+          OR id IN (SELECT deal FROM notices WHERE deal IS NOT NULL ORDER BY id DESC LIMIT 100)
+          OR id IN (SELECT deal FROM alarms)
+        ORDER BY checked DESC, rowid`,
       ),
       tracking: rows<Tracking & { checkoutScope: string | null; verified: number }>(
         sql`SELECT t.*, r.time AS lastReview, w.scope AS checkoutScope,

@@ -6,6 +6,7 @@ import {
   categories,
   entryKinds,
   isOfficialStore,
+  isTicketSource,
   offerIdPattern,
   platforms,
   type Account,
@@ -40,6 +41,7 @@ import { meituanCampaigns } from './meituan-campaigns.ts'
 import { cloudWatchSync } from './cloud-watch.ts'
 import { publicWatchIdPattern, publicWatchLimit } from '../src/cloud-watch.ts'
 import { bookListing, readBookQuote } from './book-compare.ts'
+import { readDamaiDetail } from './damai.ts'
 
 export function createApp(
   file: string,
@@ -57,6 +59,7 @@ export function createApp(
     campaignRequest?: typeof fetch
     cloudWatchRequest?: typeof fetch
     bookRequest?: typeof fetch
+    damaiRequest?: typeof fetch
   } = {},
 ) {
   const app = Fastify({ bodyLimit: 16384, logger: false })
@@ -275,7 +278,9 @@ export function createApp(
     importing = true
     nextImport = started + 2000
     try {
-      const offer = await importArticle(id, existing)
+      const offer = id.startsWith('a')
+        ? (await readDamaiDetail(id, options.damaiRequest)).offer
+        : await importArticle(id, existing)
       if (!store.get(id) || store.get(id).checked <= started)
         store.record(offer.source, [offer], Date.now(), null, undefined, true)
       return { id }
@@ -286,6 +291,21 @@ export function createApp(
         .send({ error: /^(原文|来源)/.test(detail) ? detail : '原文暂时无法获取，请稍后再试' })
     } finally {
       importing = false
+    }
+  })
+  let loadingTicketRules = false
+  app.post('/api/damai/:id/rules', async (req, reply) => {
+    const { id } = z.object({ id: z.string().regex(/^a[1-9]\d{3,14}$/) }).parse(req.params)
+    if (store.get(id)?.source !== '大麦') return reply.code(404).send({ error: '未找到该演出' })
+    if (loadingTicketRules) return reply.code(429).send({ error: '正在读取演出优惠，请稍后再试' })
+    loadingTicketRules = true
+    try {
+      const { rules } = await readDamaiDetail(id, options.damaiRequest)
+      return { rules, checked: Date.now() }
+    } catch {
+      return reply.code(503).send({ error: '暂时无法读取公开优惠规则，请在官方演出页查看' })
+    } finally {
+      loadingTicketRules = false
     }
   })
   const recent = new Map<string, number>()
@@ -702,7 +722,7 @@ export function createApp(
       .parse(req.body)
     const item = store.get(body.id)
     if (!item) return reply.code(404).send({ error: '未找到此条优惠' })
-    if (item.source === '猫眼' && body.target !== null)
+    if (isTicketSource(item.source) && body.target !== null)
       return reply.code(400).send({ error: '演出公开票价可关注，目标价需按具体场次与票档确认' })
     const product = body.product
       ? productLink(body.product)
