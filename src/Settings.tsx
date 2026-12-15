@@ -128,6 +128,20 @@ export function Settings({ feed, update }: { feed: Feed; update: Update }) {
           </div>
         ))}
       </section>
+      <section className="panel">
+        <h2>本机留存</h2>
+        <p>采集运行记录保留 90 天，便携版日志保留 14 个自然日。账号截图保留 7 天。</p>
+        <Button
+          size="small"
+          variant="outline"
+          onClick={() => {
+            if (confirm('清除羊毛助手保存在本机的所有账号截图？'))
+              void update(() => api('screenshots', 'DELETE'), '已清除本机账号截图')
+          }}
+        >
+          清除全部账号截图
+        </Button>
+      </section>
       <PlatformCoverage items={feed.items} />
     </div>
   )

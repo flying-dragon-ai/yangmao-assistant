@@ -1,9 +1,10 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { resolve } from 'node:path'
-import { mkdirSync, mkdtempSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
+import { dateInChina } from '../src/savings.ts'
 const base = 'http://127.0.0.1:3787/api/'
 mkdirSync('.local/qa', { recursive: true })
 const root = mkdtempSync(resolve('.local/qa/package-'))
@@ -23,9 +24,23 @@ const healthy = async () =>
     .then((r) => r.ok)
     .catch(() => false)
 if (await healthy()) throw Error('端口已被使用，测试未启动任何服务')
+const logs = resolve(root, '羊毛助手', 'logs')
+const yesterday = dateInChina(Date.now() - 86400000)
+const today = dateInChina(Date.now())
+const recentLog = resolve(logs, 'app-' + yesterday + '.log')
+const todayLog = resolve(logs, 'app-' + today + '.log')
+const oldLog = resolve(logs, 'app-2000-01-01.log')
+const oldLauncher = resolve(logs, 'launcher-2000-01-01.log')
+const legacyLog = resolve(logs, 'app.log')
+for (const file of [recentLog, oldLog, oldLauncher, legacyLog]) writeFileSync(file, '验收日志')
+const expired = new Date(Date.now() - 15 * 86400000)
+utimesSync(legacyLog, expired, expired)
 await launch('启动')
 try {
   assert.ok(await healthy())
+  assert.equal(existsSync(recentLog), true)
+  for (const file of [oldLog, oldLauncher, legacyLog]) assert.equal(existsSync(file), false)
+  assert.match(readFileSync(todayLog, 'utf8'), /羊毛助手.*127\.0\.0\.1:3787/)
   const sync = async () =>
     fetch(base + 'sync', { method: 'POST', headers: { 'X-Yangmao': 'local' } }).then((r) => r.json())
   if (process.env.TEST_TUNNEL) {

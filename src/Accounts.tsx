@@ -4,6 +4,7 @@ import { Button } from './components/ui/button'
 import { api, stamp } from './api'
 import { platforms, type Feed } from './model'
 import type { Update } from './Settings'
+import { AccountEvidence } from './AccountEvidence'
 export function Accounts({ feed, update }: { feed: Feed; update: Update }) {
   const [platform, shop] = useState<string>('京东')
   const [name, edit] = useState('')
@@ -173,6 +174,7 @@ export function Accounts({ feed, update }: { feed: Feed; update: Update }) {
                 移除
               </Button>
             </div>
+            <AccountEvidence account={a.id} />
           </div>
         ))}
       </section>

@@ -205,9 +205,12 @@ export function openStore(
         sql`UPDATE tracking SET note=${note} WHERE id IN (SELECT id FROM items WHERE source=${source} AND checked<${time})`,
       )
       execute(sql`INSERT INTO activity VALUES(${source},${time},${items.length},${added},${error})`)
-      execute(sql`DELETE FROM activity WHERE time<${time - 90 * 86400000}`)
+      pruneRuns(time)
       return { source, time, found: items.length, added, error }
     })
+  }
+  function pruneRuns(time: number) {
+    execute(sql`DELETE FROM activity WHERE time<${time - 90 * 86400000}`)
   }
   function readConfig(): Config {
     const row = rows<{ value: string }>(sql`SELECT value FROM config WHERE id=1`)[0]
@@ -269,6 +272,7 @@ export function openStore(
   );`)
   return {
     outbox,
+    pruneRuns,
     noticeOutbox,
     readCampaigns() {
       const [row] = rows<{ checked: number; detail: string }>(

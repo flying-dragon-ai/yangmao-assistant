@@ -59,15 +59,8 @@ func start() error {
 		return fmt.Errorf("服务未停止，请查看日志。")
 	}
 	if !healthy() {
-		log, err := os.OpenFile("logs/app.log", os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0600)
-		if err != nil {
-			return err
-		}
-		defer log.Close()
 		app := exec.Command(filepath.Join(dir, "runtime", "node.exe"), "dist/server.cjs")
 		app.Env = append(os.Environ(), "PORT=3787", "DATA_DIR=data", "PORTABLE=1", "DEV=0")
-		app.Stderr = log
-		app.Stdout = log
 		hide(app)
 		if err = app.Start(); err != nil {
 			return err
@@ -76,7 +69,7 @@ func start() error {
 			time.Sleep(250 * time.Millisecond)
 		}
 		if !healthy() {
-			return fmt.Errorf("无法启动，请检查端口 3787 和 logs/app.log。")
+			return fmt.Errorf("无法启动，请检查端口 3787 和 logs 目录。")
 		}
 	}
 	if os.Getenv("YM_NO_BROWSER") == "1" {
@@ -88,6 +81,17 @@ func start() error {
 func main() {
 	if err := start(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
+		if executable, pathErr := os.Executable(); pathErr == nil {
+			dir := filepath.Join(filepath.Dir(executable), "logs")
+			if os.MkdirAll(dir, 0700) == nil {
+				now := time.Now().In(time.FixedZone("CST", 8*60*60))
+				name := "launcher-" + now.Format("2006-01-02") + ".log"
+				if log, logErr := os.OpenFile(filepath.Join(dir, name), os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0600); logErr == nil {
+					fmt.Fprintln(log, now.Format(time.RFC3339), err)
+					log.Close()
+				}
+			}
+		}
 		if os.Getenv("YM_NO_BROWSER") != "1" {
 			dll := syscall.NewLazyDLL("user32.dll")
 			message := dll.NewProc("MessageBoxW")

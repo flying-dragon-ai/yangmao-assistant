@@ -1,7 +1,7 @@
 import Fastify from 'fastify'
 import staticFiles from '@fastify/static'
 import { z } from 'zod'
-import { resolve, dirname } from 'node:path'
+import { resolve, dirname, join } from 'node:path'
 import {
   categories,
   entryKinds,
@@ -34,6 +34,8 @@ import { webhookSender } from './webhook.ts'
 import { channelLabels, notificationChannels, type WebhookStatus } from '../src/notification.ts'
 import { noticeChannels } from './notice-channels.ts'
 import { canVerifyProduct } from '../src/deal-groups.ts'
+import { localScreenshots } from './screenshots.ts'
+import { screenshotLimit } from '../src/evidence.ts'
 import { meituanCampaigns } from './meituan-campaigns.ts'
 
 export function createApp(
@@ -53,6 +55,8 @@ export function createApp(
   } = {},
 ) {
   const app = Fastify({ bodyLimit: 16384, logger: false })
+  const screenshots = file === ':memory:' ? null : localScreenshots(join(dirname(file), 'screenshots'))
+  app.addContentTypeParser('image/png', { parseAs: 'buffer' }, (_req, body, done) => done(null, body))
   const channels = noticeChannels(process.env)
   const store = openStore(
     file,
@@ -85,7 +89,19 @@ export function createApp(
     timer.unref()
   }
   arm()
+  function prune() {
+    try {
+      store.pruneRuns(Date.now())
+      screenshots?.prune()
+    } catch {
+      console.error('本机运行记录或截图清理失败')
+    }
+  }
+  app.addHook('onReady', async () => prune())
+  const retentionTimer = setInterval(prune, 60 * 60_000)
+  retentionTimer.unref()
   app.addHook('onClose', async () => {
+    clearInterval(retentionTimer)
     clearTimeout(timer)
     timer = undefined
     await jobs.stop()
@@ -108,7 +124,7 @@ export function createApp(
     if (!options.dev)
       reply.header(
         'Content-Security-Policy',
-        "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
       )
   })
   app.setErrorHandler((err, _req, reply) => {
@@ -513,6 +529,31 @@ export function createApp(
     return { ok: true }
   })
   const accountId = (params: unknown) => z.object({ id: z.uuid() }).parse(params).id
+  app.get('/api/accounts/:id/screenshots', async (req, reply) => {
+    const account = accountId(req.params)
+    if (!store.account(account)) return reply.code(404).send({ error: '账号不存在' })
+    return screenshots?.list(account) ?? []
+  })
+  app.post('/api/accounts/:id/screenshots', { bodyLimit: screenshotLimit }, async (req, reply) => {
+    const account = accountId(req.params)
+    if (!store.account(account)) return reply.code(404).send({ error: '账号不存在' })
+    const id = screenshots?.save(account, req.body)
+    if (!id) return reply.code(400).send({ error: '请保存有效的 PNG 截图' })
+    return reply.code(201).send({ id })
+  })
+  app.get('/api/accounts/:id/screenshots/:shot', async (req, reply) => {
+    const { id, shot } = z.object({ id: z.uuid(), shot: z.uuid() }).parse(req.params)
+    if (!store.account(id)) return reply.code(404).send({ error: '账号不存在' })
+    const bytes = screenshots?.read(id, shot)
+    if (!bytes) return reply.code(404).send({ error: '截图已过期或删除' })
+    return reply.type('image/png').header('Cross-Origin-Resource-Policy', 'same-origin').send(bytes)
+  })
+  app.delete('/api/accounts/:id/screenshots', async (req, reply) => {
+    const account = accountId(req.params)
+    if (!store.account(account)) return reply.code(404).send({ error: '账号不存在' })
+    return { removed: screenshots?.clear(account) ?? 0 }
+  })
+  app.delete('/api/screenshots', async () => ({ removed: screenshots?.clear() ?? 0 }))
   const checking = new Set<string>()
   app.post('/api/accounts/:id/verify', async (req, reply) => {
     const id = accountId(req.params)
